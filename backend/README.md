@@ -21,8 +21,8 @@ Kotlin 2.2 · Spring Boot 4.0 · PostgreSQL 16 · Kafka · Spring Cloud Gateway.
 # 1. infrastructure (repo root)
 docker compose -f infrastructure/docker/docker-compose.yml --env-file infrastructure/docker/.env up -d
 
-# 2. one-off: create the Gradle wrapper (needs Gradle 8.14+ installed)
-cd backend && gradle wrapper --gradle-version 8.14.3
+# 2. needs JDK 21; ./gradlew downloads Gradle 8.14.3 on first use
+cd backend
 
 # 3. build and test (integration tests start their own Postgres and Kafka containers)
 ./gradlew build
