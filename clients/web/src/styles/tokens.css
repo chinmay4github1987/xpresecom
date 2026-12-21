@@ -1,0 +1,46 @@
+/* Mirrors design/tokens.json (Figma variables). test/tokens.test.ts fails if they drift. */
+:root {
+  --bg-canvas: #FFFFFF;
+  --bg-subtle: #F7F4F0;
+  --bg-elevated: #FFFFFF;
+  --bg-image: #EDE7E0;
+  --text-primary: #141414;
+  --text-secondary: #6B6762;
+  --text-inverse: #FFFFFF;
+  --border-default: #E7E1DA;
+  --brand-primary: #E2435A;
+  --brand-primary-subtle: #FDECEE;
+  --brand-ink: #141414;
+  --status-success: #1F8A5B;
+  --status-warning: #B7791F;
+  --accent-ai: #5B4BDB;
+  --accent-ai-subtle: #EFEDFD;
+
+  --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px;
+  --space-24: 24px; --space-32: 32px; --space-48: 48px; --space-64: 64px;
+  --radius-sm: 6px; --radius-md: 12px; --radius-lg: 20px; --radius-pill: 999px;
+
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-body: "DM Sans", system-ui, sans-serif;
+  --elevation-card: 0 4px 16px rgba(20, 15, 13, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-canvas: #0F0F10;
+    --bg-subtle: #1A1A1C;
+    --bg-elevated: #222225;
+    --bg-image: #2A2A2E;
+    --text-primary: #F5F3F0;
+    --text-secondary: #A8A39C;
+    --text-inverse: #141414;
+    --border-default: #34343A;
+    --brand-primary: #FF5C72;
+    --brand-primary-subtle: #3A1D22;
+    --brand-ink: #F5F3F0;
+    --status-success: #3CC18A;
+    --status-warning: #E0A848;
+    --accent-ai: #8E82FF;
+    --accent-ai-subtle: #25213F;
+  }
+}

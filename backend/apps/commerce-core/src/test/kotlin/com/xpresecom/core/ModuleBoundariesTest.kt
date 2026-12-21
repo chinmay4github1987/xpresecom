@@ -1,0 +1,31 @@
+package com.xpresecom.core
+
+import com.tngtech.archunit.core.importer.ClassFileImporter
+import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+import org.junit.jupiter.api.Test
+
+/** ADR-001: a module is reached only through its `api` package (or its events). */
+class ModuleBoundariesTest {
+    private val classes = ClassFileImporter()
+        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+        .importPackages("com.xpresecom")
+
+    @Test
+    fun `no one outside identity touches identity internals`() {
+        noClasses().that().resideOutsideOfPackage("com.xpresecom.identity..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "com.xpresecom.identity.domain..",
+                "com.xpresecom.identity.application..",
+                "com.xpresecom.identity.infrastructure..",
+            )
+            .check(classes)
+    }
+
+    @Test
+    fun `platform does not depend on business modules`() {
+        noClasses().that().resideInAPackage("com.xpresecom.platform..")
+            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.core..")
+            .check(classes)
+    }
+}
