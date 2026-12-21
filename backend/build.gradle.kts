@@ -34,6 +34,11 @@ subprojects {
         }
     }
 
+    // Without an explicit launcher, Gradle supplies its own, which does not match the JUnit 6 engine from the Boot BOM.
+    dependencies {
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    }
+
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
     }
