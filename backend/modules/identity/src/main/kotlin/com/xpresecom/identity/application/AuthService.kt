@@ -2,6 +2,7 @@ package com.xpresecom.identity.application
 
 import com.xpresecom.identity.api.IdentityEvents
 import com.xpresecom.identity.domain.RefreshToken
+import com.xpresecom.identity.domain.Role
 import com.xpresecom.identity.domain.User
 import com.xpresecom.identity.domain.UserStatus
 import com.xpresecom.identity.infrastructure.RefreshTokenRepository
@@ -20,7 +21,7 @@ import java.util.UUID
 
 data class TokenPair(val accessToken: String, val refreshToken: String, val expiresIn: Long, val tokenType: String = "Bearer")
 
-data class Registration(val email: String, val phone: String?, val password: String, val fullName: String)
+data class Registration(val email: String, val phone: String?, val password: String, val fullName: String, val role: Role = Role.CUSTOMER)
 
 class EmailTakenException : DomainException(HttpStatus.CONFLICT, "Email already registered", "An account with this email already exists.")
 class InvalidCredentialsException : DomainException(HttpStatus.UNAUTHORIZED, "Unauthorized", "Email or password is incorrect.")
@@ -46,7 +47,7 @@ class AuthService(
         if (users.existsByEmail(email)) throw EmailTakenException()
         val user = users.save(
             User(id = Ids.uuidV7(clock), email = email, phone = cmd.phone, fullName = cmd.fullName.trim(),
-                passwordHash = passwords.encode(cmd.password)!!)
+                passwordHash = passwords.encode(cmd.password)!!, roles = mutableSetOf(cmd.role))
         )
         outbox.append(IdentityEvents.TOPIC, IdentityEvents.USER_REGISTERED, user.id.toString(),
             mapOf("userId" to user.id.toString(), "roles" to user.roles.map { it.name }))

@@ -3,6 +3,7 @@ package com.xpresecom.identity.web
 import com.xpresecom.identity.application.AuthService
 import com.xpresecom.identity.application.Registration
 import com.xpresecom.identity.application.TokenPair
+import com.xpresecom.identity.domain.Role
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
@@ -26,6 +27,8 @@ data class RegisterRequest(
     @field:Pattern(regexp = "^\\+?[0-9]{10,15}$", message = "Enter 10 to 15 digits, optionally starting with +.") val phone: String? = null,
     @field:Size(min = 10, max = 128, message = "Use 10 to 128 characters.") val password: String,
     @field:NotBlank(message = "Enter your name.") @field:Size(max = 120, message = "Name is too long.") val fullName: String,
+    /** CUSTOMER (default) or VENDOR. Vendors can list products; there is no approval step yet. */
+    @field:Pattern(regexp = "^(CUSTOMER|VENDOR)$", message = "Choose CUSTOMER or VENDOR.") val accountType: String? = null,
 )
 
 data class LoginRequest(
@@ -53,7 +56,8 @@ class AuthController(private val auth: AuthService) {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     fun register(@Valid @RequestBody req: RegisterRequest): TokenPair =
-        auth.register(Registration(req.email, req.phone, req.password, req.fullName))
+        auth.register(Registration(req.email, req.phone, req.password, req.fullName,
+            if (req.accountType == "VENDOR") Role.VENDOR_STAFF else Role.CUSTOMER))
 
     @PostMapping("/login")
     fun login(@Valid @RequestBody req: LoginRequest): TokenPair = auth.login(req.email, req.password)

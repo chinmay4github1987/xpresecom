@@ -23,9 +23,31 @@ class ModuleBoundariesTest {
     }
 
     @Test
+    fun `no one outside customer touches customer internals`() {
+        noClasses().that().resideOutsideOfPackage("com.xpresecom.customer..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "com.xpresecom.customer.domain..",
+                "com.xpresecom.customer.application..",
+                "com.xpresecom.customer.infrastructure..",
+            )
+            .check(classes)
+    }
+
+    @Test
+    fun `no one outside catalog touches catalog internals`() {
+        noClasses().that().resideOutsideOfPackage("com.xpresecom.catalog..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "com.xpresecom.catalog.domain..",
+                "com.xpresecom.catalog.application..",
+                "com.xpresecom.catalog.infrastructure..",
+            )
+            .check(classes)
+    }
+
+    @Test
     fun `platform does not depend on business modules`() {
         noClasses().that().resideInAPackage("com.xpresecom.platform..")
-            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.core..")
+            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.customer..", "com.xpresecom.catalog..", "com.xpresecom.assistant..", "com.xpresecom.core..")
             .check(classes)
     }
 }

@@ -9,8 +9,8 @@ import { Field } from "./Field";
 
 type State = { status: "idle" | "busy" | "error"; message?: string; fieldErrors?: Record<string, string> };
 
-/** Creates a customer account (role CUSTOMER) and signs the new user in. */
-export function RegisterForm() {
+/** Creates a customer (default) or vendor account and signs the new user in. */
+export function RegisterForm({ accountType = "CUSTOMER", redirectTo = "/" }: { accountType?: "CUSTOMER" | "VENDOR"; redirectTo?: string }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "idle" });
 
@@ -25,8 +25,9 @@ export function RegisterForm() {
         email: String(form.get("email")).trim(),
         password: String(form.get("password")),
         ...(phone ? { phone } : {}),
+        ...(accountType === "VENDOR" ? { accountType } : {}),
       }));
-      router.push("/");
+      router.push(redirectTo);
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) return setState({ status: "error", fieldErrors: err.fieldErrors });
       setState({ status: "error", message: (err as Error).message });
@@ -43,7 +44,7 @@ export function RegisterForm() {
         error={errors.password} />
       <span className="muted" style={{ marginTop: -10, fontSize: 12 }}>At least 10 characters.</span>
       <button className="btn btn--primary btn--block" type="submit" disabled={state.status === "busy"}>
-        {state.status === "busy" ? "Creating account…" : "Create account"}
+        {state.status === "busy" ? "Creating account…" : accountType === "VENDOR" ? "Create vendor account" : "Create account"}
       </button>
       {state.message ? <div role="alert" className="alert alert--error">{state.message}</div> : null}
       <p className="muted" style={{ margin: 0 }}>Already have an account? <Link href="/login">Sign in</Link></p>

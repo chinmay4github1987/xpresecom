@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
@@ -62,6 +63,29 @@ class AuthFlowIT {
 
         // Registration tokens are a separate family and still work.
         assertEquals(200, post("/auth/refresh", mapOf("refreshToken" to reg!!["refreshToken"])).first.value())
+    }
+
+    @Test
+    fun `a new customer saves and reads back their size and city`() {
+        val (_, reg) = post("/auth/register", mapOf("email" to "ravi@example.in", "password" to "correct-horse-battery", "fullName" to "Ravi"))
+        val bearer = "Bearer ${reg!!["accessToken"]}"
+        fun profile(method: HttpMethod, body: Map<String, Any?>? = null): Pair<HttpStatusCode, Map<*, *>?> =
+            client.method(method).uri("/customers/me/profile").header("Authorization", bearer)
+                .apply { if (body != null) contentType(MediaType.APPLICATION_JSON).body(body) }
+                .exchange { _, res -> res.statusCode to runCatching { res.bodyTo(Map::class.java) }.getOrNull() }
+
+        val (emptyStatus, empty) = profile(HttpMethod.GET)
+        assertEquals(200, emptyStatus.value())
+        assertEquals(null, empty!!["preferredSize"])
+
+        val (badStatus, bad) = profile(HttpMethod.PUT, mapOf("preferredSize" to "XXXL", "city" to "Pune"))
+        assertEquals(422, badStatus.value())
+        assertEquals(setOf("preferredSize"), (bad!!["errors"] as Map<*, *>).keys)
+
+        assertEquals(200, profile(HttpMethod.PUT, mapOf("preferredSize" to "M", "city" to " Bengaluru ")).first.value())
+        val (_, saved) = profile(HttpMethod.GET)
+        assertEquals("M", saved!!["preferredSize"])
+        assertEquals("Bengaluru", saved["city"])
     }
 
     @Test

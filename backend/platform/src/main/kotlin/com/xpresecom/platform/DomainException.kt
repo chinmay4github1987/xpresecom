@@ -18,7 +18,15 @@ open class DomainException(
     val title: String,
     override val message: String,
     val type: String = "about:blank",
+    /** Field name -> message, rendered as `errors` like bean-validation failures. */
+    val fieldErrors: Map<String, String> = emptyMap(),
 ) : RuntimeException(message)
+
+/** Business-rule validation that spans fields (e.g. MRP below price): 422 with field errors. */
+class FieldValidationException(fieldErrors: Map<String, String>) : DomainException(
+    HttpStatus.UNPROCESSABLE_ENTITY, "Invalid request",
+    fieldErrors.entries.joinToString("; ") { "${it.key}: ${it.value}" }, fieldErrors = fieldErrors,
+)
 
 @RestControllerAdvice
 class ProblemHandler : ResponseEntityExceptionHandler() {
@@ -28,6 +36,7 @@ class ProblemHandler : ResponseEntityExceptionHandler() {
         val problem = ProblemDetail.forStatusAndDetail(ex.status, ex.message).apply {
             title = ex.title
             if (ex.type != "about:blank") type = URI.create(ex.type)
+            if (ex.fieldErrors.isNotEmpty()) setProperty("errors", ex.fieldErrors)
         }
         return ResponseEntity.status(ex.status).body(problem)
     }

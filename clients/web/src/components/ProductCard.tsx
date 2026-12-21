@@ -3,19 +3,28 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "./Icon";
+import { apiAssetUrl } from "@/lib/api/client";
 import { discountPercent, formatInr, type Product } from "@/lib/catalog";
 
 export function ProductCard({ product }: { product: Product }) {
   const [wished, setWished] = useState(false);
   const off = discountPercent(product.price, product.mrp);
   const extraColours = product.colours.length - 3;
+  const [front, back] = product.images;
 
   return (
     <article className="card" aria-label={`${product.brand} ${product.name}`}>
       <div className="card__media">
         <Link href={`/products/${product.id}`} aria-label={`View ${product.name}`}>
-          <span className="card__img card__img--front" data-testid="img-front">Front view</span>
-          <span className="card__img card__img--back" data-testid="img-back">Back view</span>
+          {/* Plain <img>: photos come from the API origin and are already sized by the vendor. */}
+          {front ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="card__img card__img--front card__photo" src={apiAssetUrl(front.url)} alt="" loading="lazy" data-testid="img-front" />
+          ) : <span className="card__img card__img--front" data-testid="img-front">No photo yet</span>}
+          {back ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="card__img card__img--back card__photo" src={apiAssetUrl(back.url)} alt="" loading="lazy" data-testid="img-back" />
+          ) : null}
         </Link>
         <button type="button" className="card__wish" aria-pressed={wished}
           aria-label={wished ? "Remove from wishlist" : "Add to wishlist"} onClick={() => setWished((w) => !w)}>

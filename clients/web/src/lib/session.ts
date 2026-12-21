@@ -27,19 +27,22 @@ export function clearSession(): void {
   sessionStorage.removeItem(KEY);
 }
 
-/** The signed-in user's profile, refreshing the 15-minute access token once if it has expired. Null when signed out. */
-export async function loadProfile(fetchImpl: typeof fetch = fetch): Promise<UserProfile | null> {
+/**
+ * Runs a signed-in API call, refreshing the 15-minute access token once if it has expired.
+ * Resolves to null when signed out or when the session can no longer be refreshed.
+ */
+export async function withAccessToken<T>(call: (accessToken: string) => Promise<T>, fetchImpl: typeof fetch = fetch): Promise<T | null> {
   const session = readSession();
   if (!session) return null;
   try {
-    return await me(session.accessToken, fetchImpl);
+    return await call(session.accessToken);
   } catch (err) {
     if (!(err instanceof ApiError && err.status === 401)) throw err;
   }
   try {
     const tokens = await refresh(session.refreshToken, fetchImpl);
     saveSession(tokens);
-    return await me(tokens.accessToken, fetchImpl);
+    return await call(tokens.accessToken);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       clearSession();
@@ -47,6 +50,11 @@ export async function loadProfile(fetchImpl: typeof fetch = fetch): Promise<User
     }
     throw err;
   }
+}
+
+/** The signed-in user's account. Null when signed out. */
+export function loadProfile(fetchImpl: typeof fetch = fetch): Promise<UserProfile | null> {
+  return withAccessToken((token) => me(token, fetchImpl), fetchImpl);
 }
 
 export async function signOut(fetchImpl: typeof fetch = fetch): Promise<void> {

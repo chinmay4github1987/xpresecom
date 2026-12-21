@@ -1,72 +1,79 @@
-// SAMPLE CATALOG (fixture). The Catalog and Inventory APIs arrive in Phase 2;
-// until then the storefront reads these records. Swap `catalogSource` for an
-// HTTP adapter against /api/v1/products when it exists. Nothing here is live stock.
+// Products come from the Catalog API (/api/v1/products), fetched on every request so a vendor's new
+// listing shows up straight away. Stores near you are still sample data until the Stores API.
+import type { components } from "./api/schema";
+import { ApiError, request } from "./api/client";
 
-export type Colour = { name: string; hex: string };
-
-export type Product = {
-  id: string;
-  brand: string;
-  name: string;
-  price: number; // INR, inclusive of taxes
-  mrp: number;
-  colours: Colour[];
-  sizes: string[];
-  tryOnReady: boolean;
-  rating: { average: number; count: number };
-  department: Department;
-  category: string;
-};
+export type Colour = components["schemas"]["Colour"];
+export type Product = components["schemas"]["Product"];
+export type NewProduct = components["schemas"]["NewProduct"];
+export type Department = Product["department"];
 
 export type Store = { id: string; name: string; distanceKm: number; hours: string; note: string };
 
-export const catalogSource = "fixture" as const;
+export const DEPARTMENTS: Department[] = ["Women", "Men", "Kids", "Beauty", "Home", "Studio"];
+export const CATEGORIES: NewProduct["category"][] = ["Dresses", "Ethnic wear", "Workwear", "Knitwear", "Coats & jackets", "Shoes", "Bags", "Accessories"];
+export const SIZES: Product["sizes"] = ["XS", "S", "M", "L", "XL", "XXL"];
 
-export const DEPARTMENTS = ["Women", "Men", "Kids", "Beauty", "Home", "Studio"] as const;
-export type Department = (typeof DEPARTMENTS)[number];
+export type ProductQuery = { department?: string; category?: string; q?: string };
 
-export const CATEGORIES = ["Dresses", "Ethnic wear", "Workwear", "Knitwear", "Coats & jackets", "Shoes", "Bags", "Accessories"];
+// Server-side reads must not be cached: listings change whenever a vendor adds one.
+const noStore = ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" })) as typeof fetch;
 
-const products: Product[] = [
-  { id: "p-linen-wrap-midi", brand: "Zara Studio", name: "Linen wrap midi dress", price: 2399, mrp: 3999, department: "Women", category: "Dresses",
-    colours: [{ name: "Sage", hex: "#A8B89E" }, { name: "Navy", hex: "#293359" }, { name: "Wine", hex: "#8C3345" }, { name: "Sand", hex: "#DBCDB3" }],
-    sizes: ["XS", "S", "M", "L", "XL"], tryOnReady: true, rating: { average: 4.4, count: 1248 } },
-  { id: "p-navy-pleated-midi", brand: "W for Woman", name: "Navy pleated midi", price: 2799, mrp: 3499, department: "Women", category: "Workwear",
-    colours: [{ name: "Navy", hex: "#293359" }, { name: "Black", hex: "#141414" }],
-    sizes: ["S", "M", "L", "XL"], tryOnReady: true, rating: { average: 4.2, count: 386 } },
-  { id: "p-block-print-kurta", brand: "Libas", name: "Block-print kurta set", price: 1899, mrp: 2999, department: "Women", category: "Ethnic wear",
-    colours: [{ name: "Indigo", hex: "#33457A" }, { name: "Rust", hex: "#B2552F" }, { name: "Ivory", hex: "#EFE7D6" }],
-    sizes: ["XS", "S", "M", "L", "XL", "XXL"], tryOnReady: false, rating: { average: 4.5, count: 2210 } },
-  { id: "p-satin-slip", brand: "Vero Moda", name: "Satin slip dress", price: 2199, mrp: 3299, department: "Women", category: "Dresses",
-    colours: [{ name: "Champagne", hex: "#D9C3A0" }, { name: "Emerald", hex: "#1F5C46" }],
-    sizes: ["XS", "S", "M", "L"], tryOnReady: true, rating: { average: 4.1, count: 512 } },
-];
+export function searchProducts(query: ProductQuery, fetchImpl: typeof fetch = noStore): Promise<Product[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value?.trim()) params.set(key, value.trim());
+  const qs = params.toString();
+  return request<Product[]>("GET", qs ? `/products?${qs}` : "/products", { fetchImpl });
+}
+
+export function listProducts(fetchImpl: typeof fetch = noStore): Promise<Product[]> {
+  return searchProducts({}, fetchImpl);
+}
+
+/** Undefined when the product doesn't exist (or the id isn't even a valid id). */
+export async function getProduct(id: string, fetchImpl: typeof fetch = noStore): Promise<Product | undefined> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+  try {
+    return await request<Product>("GET", `/products/${id}`, { fetchImpl });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return undefined;
+    throw err;
+  }
+}
+
+export function listMyProducts(accessToken: string, fetchImpl: typeof fetch = fetch): Promise<Product[]> {
+  return request<Product[]>("GET", "/vendors/me/products", { accessToken, fetchImpl });
+}
+
+export function createProduct(accessToken: string, product: NewProduct, fetchImpl: typeof fetch = fetch): Promise<Product> {
+  return request<Product>("POST", "/vendors/me/products", { body: product, accessToken, fetchImpl });
+}
+
+/** Same limits the server enforces; checked here too so a vendor hears about them before uploading. */
+export const MAX_IMAGES = 5;
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** A message for the first file that breaks the rules, or null when they can all be uploaded. */
+export function checkImages(files: File[], existing = 0): string | null {
+  if (existing + files.length > MAX_IMAGES) return `A product can have at most ${MAX_IMAGES} images${existing ? ` (it has ${existing})` : ""}.`;
+  const i = files.findIndex((f) => !IMAGE_TYPES.includes(f.type));
+  if (i >= 0) return `${files[i].name} isn't a JPEG, PNG or WebP image.`;
+  const big = files.find((f) => f.size > MAX_IMAGE_BYTES);
+  return big ? `${big.name} is over 2 MB.` : null;
+}
+
+export function uploadProductImages(accessToken: string, productId: string, files: File[], fetchImpl: typeof fetch = fetch): Promise<Product> {
+  const form = new FormData();
+  for (const f of files) form.append("images", f);
+  return request<Product>("POST", `/vendors/me/products/${productId}/images`, { body: form, accessToken, fetchImpl });
+}
 
 const stores: Store[] = [
   { id: "s-phoenix", name: "XpresEcom × Phoenix Marketcity", distanceKm: 2.4, hours: "open till 10 pm", note: "Pickup today after 6 pm" },
   { id: "s-forum", name: "Forum Mall partner store", distanceKm: 3.1, hours: "open till 9:30 pm", note: "Reserve in store" },
   { id: "s-indiranagar", name: "Indiranagar flagship", distanceKm: 5.8, hours: "open till 10 pm", note: "Try-on studio · book a slot" },
 ];
-
-export async function listProducts(): Promise<Product[]> {
-  return products;
-}
-
-export type ProductQuery = { department?: string; category?: string; q?: string };
-
-/** Case-insensitive filter on department, category and free text (brand, name, category). */
-export async function searchProducts({ department, category, q }: ProductQuery): Promise<Product[]> {
-  const eq = (a: string, b?: string) => !b || a.toLowerCase() === b.toLowerCase();
-  const terms = (q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  return products.filter((p) => {
-    const text = `${p.brand} ${p.name} ${p.category}`.toLowerCase();
-    return eq(p.department, department) && eq(p.category, category) && terms.every((t) => text.includes(t));
-  });
-}
-
-export async function getProduct(id: string): Promise<Product | undefined> {
-  return products.find((p) => p.id === id);
-}
 
 export async function listNearbyStores(): Promise<Store[]> {
   return [...stores].sort((a, b) => a.distanceKm - b.distanceKm);

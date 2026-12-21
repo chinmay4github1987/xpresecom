@@ -25,13 +25,16 @@ export function BuyBox({ product }: { product: Product }) {
       <h1 className="display-l">{product.name}</h1>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }} className="muted">
         <Icon name="star" size={16} color="var(--status-success)" />
-        {product.rating.average.toFixed(1)} · {product.rating.count.toLocaleString("en-IN")} ratings
+        {product.rating
+          ? <>{product.rating.average.toFixed(1)} · {product.rating.count.toLocaleString("en-IN")} ratings</>
+          : "No ratings yet"}
       </div>
       <div className="pdp__price">
         <strong>{formatInr(product.price)}</strong>
         {off > 0 ? <><span className="price__mrp" style={{ fontSize: 16 }}>MRP {formatInr(product.mrp)}</span><span className="price__off" style={{ fontSize: 16 }}>{off}% off</span></> : null}
       </div>
       <span className="muted" style={{ fontSize: 11 }}>Inclusive of all taxes</span>
+      {product.description ? <p style={{ margin: 0, lineHeight: "22px" }}>{product.description}</p> : null}
       <hr className="divider" />
 
       <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>

@@ -37,19 +37,11 @@ export function Footer() {
     <footer className="footer">
       <div className="container footer__row">
         <span>© 2026 XpresEcom</span>
-        <span className="notice">Sample catalog: live Catalog API arrives in Phase 2</span>
+        <span className="notice">Store locations are sample data until the Stores API</span>
         <nav aria-label="Footer">
-          <Link href="/info/help">Help</Link><Link href="/info/returns">Returns</Link><Link href="/info/sell">Sell on XpresEcom</Link><Link href="/info/privacy">Privacy & try-on data</Link>
+          <Link href="/info/help">Help</Link><Link href="/info/returns">Returns</Link><Link href="/sell">Sell on XpresEcom</Link><Link href="/info/privacy">Privacy & try-on data</Link>
         </nav>
       </div>
     </footer>
-  );
-}
-
-export function AssistantFab() {
-  return (
-    <button type="button" className="fab" aria-label="Ask Xpres, the AI shopping assistant">
-      <Icon name="sparkles" size={20} /> Ask Xpres
-    </button>
   );
 }

@@ -30,6 +30,16 @@ spring:
                     key-resolver: "#{@ipKeyResolver}"
                     redis-rate-limiter.replenishRate: 5
                     redis-rate-limiter.burstCapacity: 10
+            - id: assistant
+              uri: ${COMMERCE_CORE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/assistant/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 5
             - id: commerce-core
               uri: ${COMMERCE_CORE_URL:http://localhost:8081}
               predicates:

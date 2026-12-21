@@ -86,6 +86,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customers/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in customer's shopping preferences. Empty (all null) until first saved. */
+        get: operations["getCustomerProfile"];
+        /** @description Replaces the preferences. Omitted or null fields are cleared. */
+        put: operations["updateCustomerProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Active products, newest first. Filters are case-insensitive; every word of q must match brand, name, category or description. */
+        get: operations["searchProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{id}/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A product photo. Immutable, so it is served with a one-year public cache lifetime. */
+        get: operations["getProductImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/me/products/{id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Adds photos to one of the vendor's own products, after its existing ones. At most 5 per product; JPEG, PNG or WebP, 2 MB each (checked by content). */
+        post: operations["addProductImages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/me/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in vendor's listings. Requires the VENDOR_STAFF role. */
+        get: operations["listMyProducts"];
+        put?: never;
+        /** @description Lists a new product. All problems are returned together as field errors. */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One turn with Xpres, the AI shopping assistant. Send the whole conversation (alternating, starting and ending with the user). */
+        post: operations["assistantChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -96,6 +216,11 @@ export interface components {
             phone?: string;
             password: string;
             fullName: string;
+            /**
+             * @description Defaults to CUSTOMER. VENDOR accounts can list products
+             * @enum {string}
+             */
+            accountType?: "CUSTOMER" | "VENDOR";
         };
         LoginRequest: {
             /** Format: email */
@@ -127,6 +252,79 @@ export interface components {
             status: "ACTIVE" | "LOCKED" | "DELETED";
             /** Format: date-time */
             createdAt: string;
+        };
+        /** @enum {string} */
+        ClothingSize: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+        CustomerProfileUpdate: {
+            preferredSize?: components["schemas"]["ClothingSize"] | null;
+            city?: string | null;
+        };
+        CustomerProfile: {
+            preferredSize: components["schemas"]["ClothingSize"] | null;
+            city: string | null;
+            /**
+             * Format: date-time
+             * @description Null until first saved
+             */
+            updatedAt: string | null;
+        };
+        Colour: {
+            name: string;
+            hex: string;
+        };
+        Product: {
+            /** Format: uuid */
+            id: string;
+            brand: string;
+            name: string;
+            description: string | null;
+            /** @enum {string} */
+            department: "Women" | "Men" | "Kids" | "Beauty" | "Home" | "Studio";
+            category: string;
+            /** @description Rupees, inclusive of taxes */
+            price: number;
+            mrp: number;
+            colours: components["schemas"]["Colour"][];
+            sizes: components["schemas"]["ClothingSize"][];
+            tryOnReady: boolean;
+            rating: {
+                average: number;
+                count: number;
+            } | null;
+            /** @description In display order; the first is the main photo */
+            images: {
+                /** Format: uuid */
+                id: string;
+                /** @description Path on the API origin, e.g. /api/v1/products/{id}/images/{imageId} */
+                url: string;
+            }[];
+        };
+        NewProduct: {
+            brand: string;
+            name: string;
+            description?: string | null;
+            /** @enum {string} */
+            department: "Women" | "Men" | "Kids" | "Beauty" | "Home" | "Studio";
+            /** @enum {string} */
+            category: "Dresses" | "Ethnic wear" | "Workwear" | "Knitwear" | "Coats & jackets" | "Shoes" | "Bags" | "Accessories";
+            price: number;
+            /** @description Defaults to the price; must not be below it */
+            mrp?: number | null;
+            sizes: components["schemas"]["ClothingSize"][];
+            colours: components["schemas"]["Colour"][];
+            tryOnReady?: boolean;
+        };
+        ChatMessage: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            content: string;
+        };
+        ChatRequest: {
+            messages: components["schemas"]["ChatMessage"][];
+        };
+        ChatReply: {
+            reply: string;
+            products: components["schemas"]["Product"][];
         };
         Problem: {
             /** Format: uri */
@@ -279,6 +477,236 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    getCustomerProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerProfile"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    updateCustomerProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Saved profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerProfile"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    searchProducts: {
+        parameters: {
+            query?: {
+                department?: string;
+                category?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching products */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"][];
+                };
+            };
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    getProductImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    addProductImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    images: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The product with all its images */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listMyProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Products */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProduct"];
+            };
+        };
+        responses: {
+            /** @description Listed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    assistantChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Reply with recommended products */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatReply"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
 }

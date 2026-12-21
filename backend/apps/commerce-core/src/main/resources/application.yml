@@ -10,7 +10,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    schemas: identity,platform
+    schemas: identity,platform,customer,catalog
     create-schemas: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
@@ -23,6 +23,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # Product photos: up to 5 per upload at 2 MB each (the catalog checks the same limits with clearer messages).
+      max-file-size: 2MB
+      max-request-size: 11MB
 
 server:
   port: ${PORT:8081}
@@ -43,6 +48,8 @@ xpresecom:
     jwt-private-key: ${XPRESECOM_JWT_PRIVATE_KEY:}
     access-token-ttl: PT15M
     refresh-token-ttl: P30D
+  assistant:
+    model: ${ASSISTANT_MODEL:claude-opus-5-5}
   outbox:
     poll-interval: 1000
     batch-size: 100

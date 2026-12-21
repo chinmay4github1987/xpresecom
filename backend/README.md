@@ -11,7 +11,10 @@ Kotlin 2.2 · Spring Boot 4.0 · PostgreSQL 16 · Kafka · Spring Cloud Gateway.
 | Module | What it holds |
 | --- | --- |
 | `platform` | Shared kernel: UUIDv7 ids, problem+json errors, transactional outbox + Kafka relay |
-| `modules/identity` | Users, roles, register/login, RS256 access tokens, rotating refresh tokens with reuse detection |
+| `modules/identity` | Users, roles, register/login, RS256 access tokens, rotating refresh tokens with reuse detection, `GET /me` |
+| `modules/customer` | Customer shopping preferences (preferred size, city): `GET`/`PUT /customers/me/profile`, table `customer.profiles` |
+| `modules/catalog` | Products: public `GET /products?department&category&q`, `GET /products/{id}`, `GET /products/{id}/images/{imageId}`; vendors (`VENDOR_STAFF`, from sign-up with `accountType: VENDOR`) use `GET`/`POST /vendors/me/products` and `POST /vendors/me/products/{id}/images` (multipart `images`, up to 5 per product, JPEG/PNG/WebP checked by content, 2 MB each). Photos are stored in `catalog.product_images` for now; move them to object storage before production |
+| `modules/assistant` | Ask Xpres: `POST /assistant/chat` sends the conversation and the live catalog to Claude (`claude-opus-5-5` by default, `ASSISTANT_MODEL` to change) and returns a reply plus recommended products. Needs `ANTHROPIC_API_KEY` on commerce-core; without it the endpoint answers 503 |
 | `apps/commerce-core` | The modular monolith: security config, Flyway migrations, actuator |
 | `apps/api-gateway` | Spring Cloud Gateway: routing, CORS, Redis rate limiting (5 req/s on `/auth/**`) |
 

@@ -51,7 +51,7 @@ export default async function ShopPage({ searchParams }: Props) {
           <div className="empty">
             <p style={{ margin: 0 }}>No styles here yet.</p>
             <p className="muted" style={{ margin: 0 }}>
-              The sample catalog only has women&apos;s styles; the full catalog arrives with the Catalog API in Phase 2.
+              Nothing matches yet. Vendors add new styles all the time, so check back soon.
             </p>
             <Link className="btn btn--secondary" href="/shop">See all styles</Link>
           </div>

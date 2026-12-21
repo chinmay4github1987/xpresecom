@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { UserProfile } from "@/lib/api/auth";
 import { loadProfile, signOut } from "@/lib/session";
+import { PreferencesForm } from "./PreferencesForm";
 
 type State = { status: "loading" } | { status: "signed-out" } | { status: "error"; message: string } | { status: "ok"; profile: UserProfile };
 
@@ -14,6 +15,7 @@ const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(
 export function AccountView() {
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
+  const onSignedOut = useCallback(() => setState({ status: "signed-out" }), []);
 
   useEffect(() => {
     loadProfile()
@@ -45,6 +47,9 @@ export function AccountView() {
         <dt>Member since</dt><dd>{joined.format(new Date(profile.createdAt))}</dd>
         <dt>Customer ID</dt><dd className="details__mono">{profile.id}</dd>
       </dl>
+      {profile.roles.includes("VENDOR_STAFF")
+        ? <Link className="btn btn--brand btn--block" href="/vendor">Vendor dashboard</Link>
+        : <PreferencesForm onSignedOut={onSignedOut} />}
       <Link className="btn btn--primary btn--block" href="/shop">Continue shopping</Link>
       <button
         type="button"

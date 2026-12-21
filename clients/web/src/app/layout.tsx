@@ -4,7 +4,8 @@ import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/500.css";
 import "@fontsource/dm-sans/600.css";
 import "@/styles/globals.css";
-import { AssistantFab, Footer, Header } from "@/components/Header";
+import { AssistantFab } from "@/components/Assistant";
+import { Footer, Header } from "@/components/Header";
 
 export const metadata: Metadata = {
   title: { default: "XpresEcom — fashion you can try on", template: "%s · XpresEcom" },

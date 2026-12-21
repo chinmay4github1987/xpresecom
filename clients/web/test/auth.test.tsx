@@ -126,7 +126,8 @@ describe("RegisterForm", () => {
     render(<RegisterForm />);
     await fill();
     expect(await screen.findByText("Enter 10 to 15 digits, optionally starting with +.")).toBeInTheDocument();
-    expect(screen.getByLabelText(/Phone/)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Phone (optional)")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Phone (optional)")).toHaveAccessibleDescription("Enter 10 to 15 digits, optionally starting with +.");
     expect(push).not.toHaveBeenCalled();
   });
 

@@ -6,6 +6,9 @@ plugins {
 dependencies {
     implementation(project(":platform"))
     implementation(project(":modules:identity"))
+    implementation(project(":modules:customer"))
+    implementation(project(":modules:catalog"))
+    implementation(project(":modules:assistant"))
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-actuator")

@@ -16,6 +16,9 @@ dependencyResolutionManagement {
 include(
     ":platform",
     ":modules:identity",
+    ":modules:customer",
+    ":modules:catalog",
+    ":modules:assistant",
     ":apps:commerce-core",
     ":apps:api-gateway",
 )

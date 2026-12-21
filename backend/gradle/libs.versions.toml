@@ -8,8 +8,10 @@ spring-cloud = "2025.1.0"
 mockk = "1.14.6"
 springmockk = "4.0.2"
 archunit = "1.4.1"
+anthropic = "3.19.0"
 
 [libraries]
+anthropic = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
 spring-cloud-bom = { module = "org.springframework.cloud:spring-cloud-dependencies", version.ref = "spring-cloud" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springmockk" }
