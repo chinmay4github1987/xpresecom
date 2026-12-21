@@ -18,7 +18,11 @@ npm run gen:api      # regenerate API types from contracts/openapi/auth.yaml
 | --- | --- |
 | Home, product detail, sign-in pages, responsive desktop/mobile | Built |
 | Product card hover crossfade, quick actions, wishlist toggle | Built (wishlist is local state until the Cart API) |
-| Sign-in | Calls `POST /auth/login` on the gateway; errors shown from problem+json |
+| Sign-in, sign-up | `POST /auth/login` and `/auth/register` on the gateway; field errors from the 422 problem+json shown inline; on success, goes to the home page |
+| Account | `/account` shows the signed-in customer's profile from `GET /me`, refreshing an expired access token once; sign out revokes the refresh token |
+| Session | Tokens in `sessionStorage` (ends when the tab closes) until the httpOnly-cookie BFF in Phase 1b |
+| Shop, search, departments | `/shop?department=&category=&q=` filters the sample catalog; departments other than Women are empty until Phase 2 |
+| Bag, wishlist, footer pages | `/info/*` placeholders saying which phase delivers them |
 | Catalog and stores | **Sample fixture data** in `src/lib/catalog.ts`, labelled in the footer, until the Catalog/Inventory APIs (Phase 2) |
 | Add to bag | Validates size selection only; Cart API arrives in Phase 3 |
 | Try-on and assistant buttons | UI entry points only; wired in Phases 4–5 |

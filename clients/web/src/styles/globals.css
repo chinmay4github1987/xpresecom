@@ -139,3 +139,15 @@ img { display: block; max-width: 100%; }
 .footer__row { display: flex; gap: var(--space-32); flex-wrap: wrap; align-items: center; }
 .footer__row nav { margin-left: auto; display: flex; gap: var(--space-32); }
 .notice { font-size: 11px; color: var(--status-warning); }
+
+/* Links styled as chips, form errors, account details, empty results */
+a.chip { color: var(--text-primary); text-decoration: none; }
+.chip[aria-current="page"] { background: var(--brand-ink); border-color: var(--brand-ink); color: var(--text-inverse); }
+.breadcrumbs a { color: inherit; }
+.field__error { color: var(--brand-primary); font-weight: 400; }
+.field input[aria-invalid="true"] { border-color: var(--brand-primary); }
+.details { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; margin: 0; font-size: 14px; }
+.details dt { color: var(--text-secondary); }
+.details dd { margin: 0; overflow-wrap: anywhere; }
+.details__mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.empty { display: grid; gap: var(--space-8); justify-items: start; padding: var(--space-24) 0; }

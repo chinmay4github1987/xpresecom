@@ -25,6 +25,7 @@ data class Registration(val email: String, val phone: String?, val password: Str
 class EmailTakenException : DomainException(HttpStatus.CONFLICT, "Email already registered", "An account with this email already exists.")
 class InvalidCredentialsException : DomainException(HttpStatus.UNAUTHORIZED, "Unauthorized", "Email or password is incorrect.")
 class InvalidRefreshTokenException : DomainException(HttpStatus.UNAUTHORIZED, "Unauthorized", "Refresh token is invalid or expired.")
+class InvalidAccessTokenException : DomainException(HttpStatus.UNAUTHORIZED, "Unauthorized", "Your session is no longer valid. Sign in again.")
 
 @Service
 class AuthService(
@@ -84,6 +85,11 @@ class AuthService(
         stored.usedAt = now
         return issue(user, stored.familyId)
     }
+
+    /** A valid token for a user that no longer exists or is not active is treated as unauthenticated. */
+    @Transactional(readOnly = true)
+    fun profile(userId: UUID): User =
+        users.findById(userId).filter { it.status == UserStatus.ACTIVE }.orElseThrow { InvalidAccessTokenException() }
 
     @Transactional
     fun logout(refreshToken: String) {

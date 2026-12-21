@@ -9,20 +9,39 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
+import java.util.UUID
 
 data class RegisterRequest(
-    @field:Email @field:NotBlank @field:Size(max = 254) val email: String,
-    @field:Pattern(regexp = "^\\+?[0-9]{10,15}$") val phone: String? = null,
-    @field:Size(min = 10, max = 128) val password: String,
-    @field:NotBlank @field:Size(max = 120) val fullName: String,
+    @field:Email(message = "Enter a valid email address.") @field:NotBlank(message = "Enter your email.")
+    @field:Size(max = 254, message = "Email is too long.") val email: String,
+    @field:Pattern(regexp = "^\\+?[0-9]{10,15}$", message = "Enter 10 to 15 digits, optionally starting with +.") val phone: String? = null,
+    @field:Size(min = 10, max = 128, message = "Use 10 to 128 characters.") val password: String,
+    @field:NotBlank(message = "Enter your name.") @field:Size(max = 120, message = "Name is too long.") val fullName: String,
 )
 
-data class LoginRequest(@field:Email @field:NotBlank val email: String, @field:NotBlank val password: String)
+data class LoginRequest(
+    @field:Email(message = "Enter a valid email address.") @field:NotBlank(message = "Enter your email.") val email: String,
+    @field:NotBlank(message = "Enter your password.") val password: String,
+)
+
+data class UserProfile(
+    val id: UUID,
+    val email: String,
+    val fullName: String,
+    val phone: String?,
+    val roles: List<String>,
+    val status: String,
+    val createdAt: Instant,
+)
 
 data class RefreshRequest(@field:NotBlank val refreshToken: String)
 
@@ -45,4 +64,17 @@ class AuthController(private val auth: AuthService) {
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun logout(@Valid @RequestBody req: RefreshRequest) = auth.logout(req.refreshToken)
+}
+
+/** The signed-in user's own profile. The access token's subject is the user id. */
+@RestController
+@RequestMapping("/api/v1/me")
+class MeController(private val auth: AuthService) {
+
+    @GetMapping
+    fun me(@AuthenticationPrincipal jwt: Jwt): UserProfile {
+        val user = auth.profile(UUID.fromString(jwt.subject))
+        return UserProfile(user.id, user.email, user.fullName, user.phone, user.roles.map { it.name }.sorted(),
+            user.status.name, user.createdAt)
+    }
 }

@@ -66,7 +66,7 @@ class AuthFlowIT {
 
     @Test
     fun `protected endpoints need a bearer token`() {
-        val status = client.get().uri("/customers/me").exchange { _, res -> res.statusCode }
+        val status = client.get().uri("/me").exchange { _, res -> res.statusCode }
         assertEquals(401, status.value())
     }
 }

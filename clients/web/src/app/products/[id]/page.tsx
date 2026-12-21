@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BuyBox } from "@/components/BuyBox";
+import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { getProduct, listProducts } from "@/lib/catalog";
 
@@ -21,7 +22,13 @@ export default async function ProductPage({ params }: Params) {
 
   return (
     <>
-      <div className="container breadcrumbs">Women / {product.category} / {product.brand}</div>
+      <nav className="container breadcrumbs" aria-label="Breadcrumb">
+        <Link href={`/shop?department=${encodeURIComponent(product.department)}`}>{product.department}</Link>
+        {" / "}
+        <Link href={`/shop?department=${encodeURIComponent(product.department)}&category=${encodeURIComponent(product.category)}`}>{product.category}</Link>
+        {" / "}
+        <Link href={`/shop?q=${encodeURIComponent(product.brand)}`}>{product.brand}</Link>
+      </nav>
       <div className="container pdp">
         <div className="pdp__gallery">
           <div className="pdp__thumbs" aria-label="Images">

@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { ProductCard } from "@/components/ProductCard";
-import { listNearbyStores, listProducts } from "@/lib/catalog";
-
-const categories = ["All", "Dresses", "Ethnic wear", "Workwear", "Knitwear", "Coats & jackets", "Shoes", "Bags", "Accessories"];
+import { CATEGORIES, listNearbyStores, listProducts } from "@/lib/catalog";
 
 export default async function HomePage() {
   const [products, stores] = await Promise.all([listProducts(), listNearbyStores()]);
@@ -18,7 +16,7 @@ export default async function HomePage() {
               Up to 50% off coats, knits and occasion wear. See every piece on you with virtual try-on before you buy.
             </p>
             <div className="hero__actions">
-              <Link className="btn btn--brand" href="/">Shop the edit</Link>
+              <Link className="btn btn--brand" href="/shop">Shop the edit</Link>
               <button type="button" className="btn btn--ai"><Icon name="sparkles" size={18} /> Try looks on me</button>
             </div>
           </div>
@@ -28,13 +26,14 @@ export default async function HomePage() {
 
       <div className="container">
         <section className="section" aria-labelledby="picked">
-          <div className="chips" role="toolbar" aria-label="Categories">
-            {categories.map((c, i) => <button key={c} type="button" className="chip" aria-pressed={i === 0}>{c}</button>)}
-          </div>
+          <nav className="chips" aria-label="Categories">
+            <Link className="chip" href="/shop">All</Link>
+            {CATEGORIES.map((c) => <Link key={c} className="chip" href={`/shop?category=${encodeURIComponent(c)}`}>{c}</Link>)}
+          </nav>
           <div className="section__head">
             <Icon name="sparkles" size={22} color="var(--accent-ai)" />
             <h2 id="picked" className="display-l">Picked for you</h2>
-            <Link className="link" href="/">See all</Link>
+            <Link className="link" href="/shop">See all</Link>
           </div>
           <div className="grid">
             {products.map((p) => <ProductCard key={p.id} product={p} />)}

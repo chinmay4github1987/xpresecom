@@ -2,6 +2,7 @@ package com.xpresecom.identity
 
 import com.xpresecom.identity.application.AuthService
 import com.xpresecom.identity.application.EmailTakenException
+import com.xpresecom.identity.application.InvalidAccessTokenException
 import com.xpresecom.identity.application.InvalidCredentialsException
 import com.xpresecom.identity.application.InvalidRefreshTokenException
 import com.xpresecom.identity.application.IssuedAccessToken
@@ -9,6 +10,7 @@ import com.xpresecom.identity.application.Registration
 import com.xpresecom.identity.application.TokenIssuer
 import com.xpresecom.identity.domain.RefreshToken
 import com.xpresecom.identity.domain.User
+import com.xpresecom.identity.domain.UserStatus
 import com.xpresecom.identity.infrastructure.RefreshTokenRepository
 import com.xpresecom.identity.infrastructure.UserRepository
 import com.xpresecom.platform.outbox.OutboxWriter
@@ -112,5 +114,18 @@ class AuthServiceTest {
         val expired = RefreshToken(UUID.randomUUID(), user.id, UUID.randomUUID(), TokenIssuer.hash("old"), now.minusSeconds(1))
         every { tokens.findByTokenHash(TokenIssuer.hash("old")) } returns expired
         assertThrows<InvalidRefreshTokenException> { service.refresh("old") }
+    }
+
+    @Test
+    fun `profile returns an active user and rejects missing or locked ones`() {
+        every { users.findById(user.id) } returns Optional.of(user)
+        assertEquals("asha@example.in", service.profile(user.id).email)
+
+        every { users.findById(user.id) } returns Optional.empty()
+        assertThrows<InvalidAccessTokenException> { service.profile(user.id) }
+
+        user.status = UserStatus.LOCKED
+        every { users.findById(user.id) } returns Optional.of(user)
+        assertThrows<InvalidAccessTokenException> { service.profile(user.id) }
     }
 }

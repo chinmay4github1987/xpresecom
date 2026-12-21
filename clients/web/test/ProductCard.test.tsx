@@ -4,7 +4,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { discountPercent, formatInr, type Product } from "@/lib/catalog";
 
 const product: Product = {
-  id: "p1", brand: "Zara Studio", name: "Linen wrap midi dress", price: 2399, mrp: 3999, category: "Dresses",
+  id: "p1", brand: "Zara Studio", name: "Linen wrap midi dress", price: 2399, mrp: 3999, department: "Women", category: "Dresses",
   colours: [{ name: "Sage", hex: "#A8B89E" }, { name: "Navy", hex: "#293359" }, { name: "Wine", hex: "#8C3345" }, { name: "Sand", hex: "#DBCDB3" }],
   sizes: ["S", "M"], tryOnReady: true, rating: { average: 4.4, count: 10 },
 };

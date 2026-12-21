@@ -14,6 +14,7 @@ export type Product = {
   sizes: string[];
   tryOnReady: boolean;
   rating: { average: number; count: number };
+  department: Department;
   category: string;
 };
 
@@ -21,17 +22,22 @@ export type Store = { id: string; name: string; distanceKm: number; hours: strin
 
 export const catalogSource = "fixture" as const;
 
+export const DEPARTMENTS = ["Women", "Men", "Kids", "Beauty", "Home", "Studio"] as const;
+export type Department = (typeof DEPARTMENTS)[number];
+
+export const CATEGORIES = ["Dresses", "Ethnic wear", "Workwear", "Knitwear", "Coats & jackets", "Shoes", "Bags", "Accessories"];
+
 const products: Product[] = [
-  { id: "p-linen-wrap-midi", brand: "Zara Studio", name: "Linen wrap midi dress", price: 2399, mrp: 3999, category: "Dresses",
+  { id: "p-linen-wrap-midi", brand: "Zara Studio", name: "Linen wrap midi dress", price: 2399, mrp: 3999, department: "Women", category: "Dresses",
     colours: [{ name: "Sage", hex: "#A8B89E" }, { name: "Navy", hex: "#293359" }, { name: "Wine", hex: "#8C3345" }, { name: "Sand", hex: "#DBCDB3" }],
     sizes: ["XS", "S", "M", "L", "XL"], tryOnReady: true, rating: { average: 4.4, count: 1248 } },
-  { id: "p-navy-pleated-midi", brand: "W for Woman", name: "Navy pleated midi", price: 2799, mrp: 3499, category: "Workwear",
+  { id: "p-navy-pleated-midi", brand: "W for Woman", name: "Navy pleated midi", price: 2799, mrp: 3499, department: "Women", category: "Workwear",
     colours: [{ name: "Navy", hex: "#293359" }, { name: "Black", hex: "#141414" }],
     sizes: ["S", "M", "L", "XL"], tryOnReady: true, rating: { average: 4.2, count: 386 } },
-  { id: "p-block-print-kurta", brand: "Libas", name: "Block-print kurta set", price: 1899, mrp: 2999, category: "Ethnic wear",
+  { id: "p-block-print-kurta", brand: "Libas", name: "Block-print kurta set", price: 1899, mrp: 2999, department: "Women", category: "Ethnic wear",
     colours: [{ name: "Indigo", hex: "#33457A" }, { name: "Rust", hex: "#B2552F" }, { name: "Ivory", hex: "#EFE7D6" }],
     sizes: ["XS", "S", "M", "L", "XL", "XXL"], tryOnReady: false, rating: { average: 4.5, count: 2210 } },
-  { id: "p-satin-slip", brand: "Vero Moda", name: "Satin slip dress", price: 2199, mrp: 3299, category: "Dresses",
+  { id: "p-satin-slip", brand: "Vero Moda", name: "Satin slip dress", price: 2199, mrp: 3299, department: "Women", category: "Dresses",
     colours: [{ name: "Champagne", hex: "#D9C3A0" }, { name: "Emerald", hex: "#1F5C46" }],
     sizes: ["XS", "S", "M", "L"], tryOnReady: true, rating: { average: 4.1, count: 512 } },
 ];
@@ -44,6 +50,18 @@ const stores: Store[] = [
 
 export async function listProducts(): Promise<Product[]> {
   return products;
+}
+
+export type ProductQuery = { department?: string; category?: string; q?: string };
+
+/** Case-insensitive filter on department, category and free text (brand, name, category). */
+export async function searchProducts({ department, category, q }: ProductQuery): Promise<Product[]> {
+  const eq = (a: string, b?: string) => !b || a.toLowerCase() === b.toLowerCase();
+  const terms = (q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  return products.filter((p) => {
+    const text = `${p.brand} ${p.name} ${p.category}`.toLowerCase();
+    return eq(p.department, department) && eq(p.category, category) && terms.every((t) => text.includes(t));
+  });
 }
 
 export async function getProduct(id: string): Promise<Product | undefined> {
