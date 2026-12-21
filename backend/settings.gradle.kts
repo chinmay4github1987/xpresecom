@@ -19,6 +19,8 @@ include(
     ":modules:customer",
     ":modules:catalog",
     ":modules:assistant",
+    ":modules:cart",
+    ":modules:order",
     ":apps:commerce-core",
     ":apps:api-gateway",
 )

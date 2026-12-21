@@ -45,9 +45,31 @@ class ModuleBoundariesTest {
     }
 
     @Test
+    fun `no one outside cart touches cart internals`() {
+        noClasses().that().resideOutsideOfPackage("com.xpresecom.cart..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "com.xpresecom.cart.domain..",
+                "com.xpresecom.cart.application..",
+                "com.xpresecom.cart.infrastructure..",
+            )
+            .check(classes)
+    }
+
+    @Test
+    fun `no one outside order touches order internals`() {
+        noClasses().that().resideOutsideOfPackage("com.xpresecom.order..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "com.xpresecom.order.domain..",
+                "com.xpresecom.order.application..",
+                "com.xpresecom.order.infrastructure..",
+            )
+            .check(classes)
+    }
+
+    @Test
     fun `platform does not depend on business modules`() {
         noClasses().that().resideInAPackage("com.xpresecom.platform..")
-            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.customer..", "com.xpresecom.catalog..", "com.xpresecom.assistant..", "com.xpresecom.core..")
+            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.customer..", "com.xpresecom.catalog..", "com.xpresecom.assistant..", "com.xpresecom.cart..", "com.xpresecom.order..", "com.xpresecom.core..")
             .check(classes)
     }
 }

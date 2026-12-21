@@ -1,5 +1,7 @@
 package com.xpresecom.identity.infrastructure
 
+import com.xpresecom.identity.domain.OtpChallenge
+import com.xpresecom.identity.domain.OtpPurpose
 import com.xpresecom.identity.domain.RefreshToken
 import com.xpresecom.identity.domain.User
 import org.springframework.data.jpa.repository.JpaRepository
@@ -19,4 +21,9 @@ interface RefreshTokenRepository : JpaRepository<RefreshToken, UUID> {
     @Modifying
     @Query("update RefreshToken t set t.revokedAt = :now where t.familyId = :familyId and t.revokedAt is null")
     fun revokeFamily(familyId: UUID, now: Instant): Int
+}
+
+interface OtpChallengeRepository : JpaRepository<OtpChallenge, UUID> {
+    fun findFirstByUserIdAndPurposeOrderByCreatedAtDesc(userId: UUID, purpose: OtpPurpose): OtpChallenge?
+    fun countByUserIdAndPurposeAndCreatedAtAfter(userId: UUID, purpose: OtpPurpose, after: Instant): Long
 }

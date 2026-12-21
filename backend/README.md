@@ -14,9 +14,18 @@ Kotlin 2.2 · Spring Boot 4.0 · PostgreSQL 16 · Kafka · Spring Cloud Gateway.
 | `modules/identity` | Users, roles, register/login, RS256 access tokens, rotating refresh tokens with reuse detection, `GET /me` |
 | `modules/customer` | Customer shopping preferences (preferred size, city): `GET`/`PUT /customers/me/profile`, table `customer.profiles` |
 | `modules/catalog` | Products: public `GET /products?department&category&q`, `GET /products/{id}`, `GET /products/{id}/images/{imageId}`; vendors (`VENDOR_STAFF`, from sign-up with `accountType: VENDOR`) use `GET`/`POST /vendors/me/products` and `POST /vendors/me/products/{id}/images` (multipart `images`, up to 5 per product, JPEG/PNG/WebP checked by content, 2 MB each). Photos are stored in `catalog.product_images` for now; move them to object storage before production |
+| `modules/cart` | The signed-in customer's bag: `GET /cart`, `POST /cart/items`, `PATCH`/`DELETE /cart/items/{id}`. Priced live from the catalog; delivery is free from ₹999, else ₹79 (`DeliveryPricing`) |
+| `modules/order` | Checkout and delivery. `POST /orders` (needs a verified phone; server-side pricing; `expectedTotal` must match; idempotency key per checkout), `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/payment` (Razorpay signature check), `POST /orders/{id}/cancel` (until shipped). Operations (`ADMIN`): `GET /admin/orders`, `POST /admin/orders/{id}/status` (CONFIRMED → PACKED → SHIPPED → OUT_FOR_DELIVERY), `POST /admin/orders/{id}/deliver` with the customer's 4-digit code, `POST /admin/orders/{id}/delivery-otp` to reissue it. Events on topic `orders.order` |
 | `modules/assistant` | Ask Xpres: `POST /assistant/chat` sends the conversation and the live catalog to Claude (`claude-opus-5-5` by default, `ASSISTANT_MODEL` to change) and returns a reply plus recommended products. Needs `ANTHROPIC_API_KEY` on commerce-core; without it the endpoint answers 503 |
 | `apps/commerce-core` | The modular monolith: security config, Flyway migrations, actuator |
 | `apps/api-gateway` | Spring Cloud Gateway: routing, CORS, Redis rate limiting (5 req/s on `/auth/**`) |
+
+
+### Payments, OTP and operations staff (local setup)
+
+- **Phone OTP** (`POST /me/phone/otp`, `POST /me/phone/verify`): 6-digit codes, hashed, 10-minute expiry, one per 30 s and five per hour, five wrong tries spend a code. In dev mode `LoggingOtpSender` writes codes to the commerce-core log (`OTP for +91…: 123456`). Replace it with an SMS `OtpSender` bean (MSG91, Twilio…) before real customers use it.
+- **Razorpay**: set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to *test-mode* keys (`rzp_test_…`) from the Razorpay dashboard to enable "Pay online"; without them checkout offers cash on delivery only. Test cards and UPI IDs are in Razorpay's docs. Refunds for cancelled prepaid orders are marked `REFUND_PENDING` and not yet sent to Razorpay; a payment webhook is also still to do.
+- **Operations staff**: `XPRESECOM_ADMIN_EMAILS=ops@example.com,...` gives those accounts the `ADMIN` role when they register or sign in. They use the web app's `/ops` deliveries console.
 
 ## Run locally
 

@@ -1,6 +1,8 @@
 package com.xpresecom.identity.web
 
 import com.xpresecom.identity.application.AuthService
+import com.xpresecom.identity.application.OtpSent
+import com.xpresecom.identity.application.PhoneVerificationService
 import com.xpresecom.identity.application.Registration
 import com.xpresecom.identity.application.TokenPair
 import com.xpresecom.identity.domain.Role
@@ -41,6 +43,7 @@ data class UserProfile(
     val email: String,
     val fullName: String,
     val phone: String?,
+    val phoneVerified: Boolean,
     val roles: List<String>,
     val status: String,
     val createdAt: Instant,
@@ -78,7 +81,30 @@ class MeController(private val auth: AuthService) {
     @GetMapping
     fun me(@AuthenticationPrincipal jwt: Jwt): UserProfile {
         val user = auth.profile(UUID.fromString(jwt.subject))
-        return UserProfile(user.id, user.email, user.fullName, user.phone, user.roles.map { it.name }.sorted(),
-            user.status.name, user.createdAt)
+        return UserProfile(user.id, user.email, user.fullName, user.phone, user.phoneVerifiedAt != null,
+            user.roles.map { it.name }.sorted(), user.status.name, user.createdAt)
     }
+}
+
+data class PhoneRequest(@field:NotBlank(message = "Enter your mobile number.") @field:Size(max = 20, message = "Enter a valid mobile number.") val phone: String)
+
+data class PhoneVerifyRequest(
+    @field:NotBlank(message = "Enter your mobile number.") @field:Size(max = 20, message = "Enter a valid mobile number.") val phone: String,
+    @field:Pattern(regexp = "^\\s*[0-9]{6}\\s*$", message = "Enter the 6-digit code.") val code: String,
+)
+
+data class PhoneVerified(val phone: String, val phoneVerified: Boolean)
+
+/** Verify the signed-in user's mobile number with a one-time code (needed before checkout). */
+@RestController
+@RequestMapping("/api/v1/me/phone")
+class PhoneController(private val phones: PhoneVerificationService) {
+
+    @PostMapping("/otp")
+    fun requestCode(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody req: PhoneRequest): OtpSent =
+        phones.requestCode(UUID.fromString(jwt.subject), req.phone)
+
+    @PostMapping("/verify")
+    fun verify(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody req: PhoneVerifyRequest): PhoneVerified =
+        phones.verify(UUID.fromString(jwt.subject), req.phone, req.code).let { PhoneVerified(it.phone!!, it.phoneVerified) }
 }

@@ -1,22 +1,35 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { ApiError } from "@/lib/api/client";
+import { addToCart, announceCart } from "@/lib/api/cart";
+import { readSession, withAccessToken } from "@/lib/session";
 import { Icon } from "./Icon";
 import { discountPercent, formatInr, type Product } from "@/lib/catalog";
 
 export function BuyBox({ product }: { product: Product }) {
   const [colour, setColour] = useState(product.colours[0]?.name ?? "");
   const [size, setSize] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [note, setNote] = useState<{ kind: "ok" | "error" | "signin"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const off = discountPercent(product.price, product.mrp);
 
-  function addToBag() {
-    if (!size) {
-      setMessage("Select a size first.");
-      return;
+  async function addToBag() {
+    if (!size) return setNote({ kind: "error", text: "Select a size first." });
+    if (!readSession()) return setNote({ kind: "signin", text: "Sign in to add items to your bag." });
+    setBusy(true);
+    try {
+      const bag = await withAccessToken((token) => addToCart(token, { productId: product.id, colour, size, quantity: 1 }));
+      if (!bag) return setNote({ kind: "signin", text: "Your session ended. Sign in again to add items to your bag." });
+      announceCart(bag.itemCount);
+      setNote({ kind: "ok", text: `Added ${product.name} · ${colour} · ${size} to your bag.` });
+    } catch (err) {
+      const fields = err instanceof ApiError ? Object.values(err.fieldErrors) : [];
+      setNote({ kind: "error", text: fields.length ? fields.join(" ") : (err as Error).message });
+    } finally {
+      setBusy(false);
     }
-    // Cart API arrives in Phase 3; until then this only confirms the selection.
-    setMessage(`${product.name} · ${colour} · ${size} selected. Bag opens in Phase 3.`);
   }
 
   return (
@@ -51,16 +64,22 @@ export function BuyBox({ product }: { product: Product }) {
         <legend style={{ fontWeight: 600, marginBottom: 8 }}>Select size</legend>
         <div className="chips">
           {product.sizes.map((s) => (
-            <button key={s} type="button" className="chip" aria-pressed={s === size} onClick={() => { setSize(s); setMessage(null); }}>{s}</button>
+            <button key={s} type="button" className="chip" aria-pressed={s === size} onClick={() => { setSize(s); setNote(null); }}>{s}</button>
           ))}
         </div>
       </fieldset>
 
       <div className="pdp__actions">
-        <button type="button" className="btn btn--primary" onClick={addToBag}>Add to bag</button>
+        <button type="button" className="btn btn--primary" onClick={() => void addToBag()} disabled={busy}>{busy ? "Adding…" : "Add to bag"}</button>
         <button type="button" className="btn btn--secondary">Wishlist</button>
       </div>
-      {message ? <div role="status" className={`alert ${size ? "alert--ok" : "alert--error"}`}>{message}</div> : null}
+      {note ? (
+        <div role={note.kind === "error" ? "alert" : "status"} className={`alert ${note.kind === "ok" ? "alert--ok" : "alert--error"}`}>
+          {note.text}{" "}
+          {note.kind === "ok" ? <Link href="/bag">View bag</Link> : null}
+          {note.kind === "signin" ? <Link href="/login">Sign in</Link> : null}
+        </div>
+      ) : null}
 
       <div className="availability">
         <Icon name="store" size={26} color="var(--status-success)" />

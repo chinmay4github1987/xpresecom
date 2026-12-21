@@ -47,6 +47,8 @@ export function AccountView() {
         <dt>Member since</dt><dd>{joined.format(new Date(profile.createdAt))}</dd>
         <dt>Customer ID</dt><dd className="details__mono">{profile.id}</dd>
       </dl>
+      <Link className="btn btn--secondary btn--block" href="/orders">Your orders</Link>
+      {profile.roles.includes("ADMIN") ? <Link className="btn btn--secondary btn--block" href="/ops">Deliveries console</Link> : null}
       {profile.roles.includes("VENDOR_STAFF")
         ? <Link className="btn btn--brand btn--block" href="/vendor">Vendor dashboard</Link>
         : <PreferencesForm onSignedOut={onSignedOut} />}

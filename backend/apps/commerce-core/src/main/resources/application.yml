@@ -10,7 +10,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    schemas: identity,platform,customer,catalog
+    schemas: identity,platform,customer,catalog,cart,orders
     create-schemas: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
@@ -48,8 +48,15 @@ xpresecom:
     jwt-private-key: ${XPRESECOM_JWT_PRIVATE_KEY:}
     access-token-ttl: PT15M
     refresh-token-ttl: P30D
+    # Operations staff: these emails get the ADMIN role (delivery console) when they register or sign in.
+    admin-emails: ${XPRESECOM_ADMIN_EMAILS:}
   assistant:
     model: ${ASSISTANT_MODEL:claude-opus-5-5}
+  payments:
+    razorpay:
+      # Test-mode keys (rzp_test_...) from the Razorpay dashboard. Unset: cash on delivery only.
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
   outbox:
     poll-interval: 1000
     batch-size: 100

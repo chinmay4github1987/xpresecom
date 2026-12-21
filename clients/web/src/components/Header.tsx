@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DEPARTMENTS } from "@/lib/catalog";
+import { BagLink } from "./BagLink";
 import { Icon } from "./Icon";
 
 export function Header() {
@@ -24,7 +25,7 @@ export function Header() {
             </span>
             <Link className="icon-btn" href="/account" aria-label="Account"><Icon name="user" size={22} /></Link>
             <Link className="icon-btn" href="/info/wishlist" aria-label="Wishlist"><Icon name="heart" size={22} /></Link>
-            <Link className="icon-btn" href="/info/bag" aria-label="Bag"><Icon name="bag" size={22} /></Link>
+            <BagLink />
           </div>
         </div>
       </header>

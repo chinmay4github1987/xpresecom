@@ -241,6 +241,299 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /me/phone/otp:
+    post:
+      operationId: requestPhoneOtp
+      tags: [identity]
+      description: 'Sends a 6-digit code to the number (dev mode - written to the server log). One per 30 s, five per hour.'
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhoneRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpSent' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /me/phone/verify:
+    post:
+      operationId: verifyPhoneOtp
+      tags: [identity]
+      description: 'A correct code makes this the user''s verified phone. Five wrong tries spend the code.'
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhoneVerifyRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhoneVerified' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /cart:
+    get:
+      operationId: getCart
+      tags: [cart]
+      description: 'The signed-in customer''s bag, priced from the live catalog.'
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /cart/items:
+    post:
+      operationId: addToCart
+      tags: [cart]
+      description: 'Adds a product in a colour and size, or raises its quantity (max 10 per line, 30 lines).'
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddToCart' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /cart/items/{id}:
+    patch:
+      operationId: setCartQuantity
+      tags: [cart]
+      description: 'Sets a line''s quantity (1-10).'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [quantity], properties: { quantity: { type: integer, minimum: 1, maximum: 10 } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeFromCart
+      tags: [cart]
+      description: 'Removes a line.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /orders/payment-options:
+    get:
+      operationId: getPaymentOptions
+      tags: [orders]
+      description: 'Which payment methods checkout offers.'
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOptions' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /orders:
+    get:
+      operationId: listMyOrders
+      tags: [orders]
+      description: 'The customer''s orders, newest first.'
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: placeOrder
+      tags: [orders]
+      description: 'Checkout. Needs a verified phone. Prices come from the catalog; expectedTotal must match (409 price-changed otherwise). The same idempotencyKey returns the same order. COD orders are CONFIRMED at once; ONLINE orders are PENDING_PAYMENT with a `payment` session for Razorpay checkout.'
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrder' }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+  /orders/{id}:
+    get:
+      operationId: getMyOrder
+      tags: [orders]
+      description: 'One of the customer''s orders. deliveryOtp is present while out for delivery.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /orders/{id}/payment:
+    post:
+      operationId: confirmOrderPayment
+      tags: [orders]
+      description: 'What Razorpay checkout returned; the server verifies the signature before marking the order paid.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmPayment' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /orders/{id}/cancel:
+    post:
+      operationId: cancelMyOrder
+      tags: [orders]
+      description: 'Until the order ships. A paid order becomes REFUND_PENDING.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/orders:
+    get:
+      operationId: listOpenOrders
+      tags: [operations]
+      description: 'ADMIN: orders being fulfilled (confirmed to out for delivery), oldest first.'
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Order' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/orders/{id}/status:
+    post:
+      operationId: advanceOrder
+      tags: [operations]
+      description: 'ADMIN: one step along CONFIRMED -> PACKED -> SHIPPED -> OUT_FOR_DELIVERY. Going out for delivery creates the customer''s 4-digit handover code.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [PACKED, SHIPPED, OUT_FOR_DELIVERY] } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/orders/{id}/deliver:
+    post:
+      operationId: deliverOrder
+      tags: [operations]
+      description: 'ADMIN: marks delivered only with the customer''s code. Five wrong codes lock it (429) until reset.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [otp], properties: { otp: { type: string, pattern: '^[0-9]{4}$' } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /admin/orders/{id}/delivery-otp:
+    post:
+      operationId: resetDeliveryOtp
+      tags: [operations]
+      description: 'ADMIN: issues a new handover code, shown on the customer''s order page.'
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -281,12 +574,13 @@ components:
         tokenType: { type: string, const: Bearer }
     UserProfile:
       type: object
-      required: [id, email, fullName, roles, status, createdAt]
+      required: [id, email, fullName, phoneVerified, roles, status, createdAt]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
         fullName: { type: string }
         phone: { type: [string, 'null'] }
+        phoneVerified: { type: boolean }
         roles:
           type: array
           items: { type: string, enum: [CUSTOMER, VENDOR_STAFF, ADMIN] }
@@ -378,6 +672,167 @@ components:
       properties:
         reply: { type: string }
         products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+    PhoneRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { type: string, description: 10-digit Indian mobile, or a number starting with + }
+    PhoneVerifyRequest:
+      type: object
+      required: [phone, code]
+      properties:
+        phone: { type: string }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    OtpSent:
+      type: object
+      required: [phone, expiresInSeconds, resendInSeconds]
+      properties:
+        phone: { type: string }
+        expiresInSeconds: { type: integer }
+        resendInSeconds: { type: integer }
+    PhoneVerified:
+      type: object
+      required: [phone, phoneVerified]
+      properties:
+        phone: { type: string }
+        phoneVerified: { type: boolean }
+    AddToCart:
+      type: object
+      required: [productId, colour, size]
+      properties:
+        productId: { type: string, format: uuid }
+        colour: { type: string }
+        size: { type: string }
+        quantity: { type: integer, minimum: 1, maximum: 10, default: 1 }
+    CartLine:
+      type: object
+      required: [id, productId, product, colour, size, quantity, lineTotal, problem]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        product:
+          oneOf:
+            - $ref: '#/components/schemas/Product'
+            - type: 'null'
+        colour: { type: string }
+        size: { type: string }
+        quantity: { type: integer }
+        lineTotal: { type: integer }
+        problem: { type: [string, 'null'], description: Why this line can't be bought as it stands }
+    Cart:
+      type: object
+      required: [lines, itemCount, subtotal, mrpTotal, deliveryFee, total, freeDeliveryFrom, ready]
+      properties:
+        lines: { type: array, items: { $ref: '#/components/schemas/CartLine' } }
+        itemCount: { type: integer }
+        subtotal: { type: integer }
+        mrpTotal: { type: integer }
+        deliveryFee: { type: integer }
+        total: { type: integer }
+        freeDeliveryFrom: { type: integer }
+        ready: { type: boolean, description: False while any line has a problem }
+    PaymentOptions:
+      type: object
+      required: [cod, online, razorpayKeyId]
+      properties:
+        cod: { type: boolean }
+        online: { type: boolean }
+        razorpayKeyId: { type: [string, 'null'] }
+    Address:
+      type: object
+      required: [fullName, line1, city, state, pincode]
+      properties:
+        fullName: { type: string, maxLength: 120 }
+        line1: { type: string, maxLength: 200 }
+        line2: { type: [string, 'null'], maxLength: 200 }
+        city: { type: string, maxLength: 80 }
+        state: { type: string, maxLength: 60 }
+        pincode: { type: string, pattern: '^[1-9][0-9]{5}$' }
+    PlaceOrder:
+      type: object
+      required: [idempotencyKey, paymentMethod, expectedTotal, address]
+      properties:
+        idempotencyKey: { type: string, maxLength: 64 }
+        paymentMethod: { type: string, enum: [COD, ONLINE] }
+        expectedTotal: { type: integer, description: The total the customer saw }
+        address: { $ref: '#/components/schemas/Address' }
+    ConfirmPayment:
+      type: object
+      required: [razorpayOrderId, razorpayPaymentId, razorpaySignature]
+      properties:
+        razorpayOrderId: { type: string }
+        razorpayPaymentId: { type: string }
+        razorpaySignature: { type: string }
+    OrderItem:
+      type: object
+      required: [productId, brand, name, colour, size, quantity, unitPrice, mrp, imageUrl, lineTotal]
+      properties:
+        productId: { type: string, format: uuid }
+        brand: { type: string }
+        name: { type: string }
+        colour: { type: string }
+        size: { type: string }
+        quantity: { type: integer }
+        unitPrice: { type: integer }
+        mrp: { type: integer }
+        imageUrl: { type: [string, 'null'] }
+        lineTotal: { type: integer }
+    OrderSummary:
+      type: object
+      required: [id, number, status, paymentStatus, total, itemCount, imageUrl, placedAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        status: { type: string, enum: [PENDING_PAYMENT, CONFIRMED, PACKED, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED] }
+        paymentStatus: { type: string, enum: [PENDING, PAID, REFUND_PENDING, VOID] }
+        total: { type: integer }
+        itemCount: { type: integer }
+        imageUrl: { type: [string, 'null'] }
+        placedAt: { type: string, format: date-time }
+    Order:
+      type: object
+      required: [id, number, status, paymentMethod, paymentStatus, items, subtotal, mrpTotal, deliveryFee, total, address, placedAt, timeline, cancellable, deliveryOtp, payment]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        status: { type: string, enum: [PENDING_PAYMENT, CONFIRMED, PACKED, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED] }
+        paymentMethod: { type: string, enum: [COD, ONLINE] }
+        paymentStatus: { type: string, enum: [PENDING, PAID, REFUND_PENDING, VOID] }
+        items: { type: array, items: { $ref: '#/components/schemas/OrderItem' } }
+        subtotal: { type: integer }
+        mrpTotal: { type: integer }
+        deliveryFee: { type: integer }
+        total: { type: integer }
+        address:
+          allOf:
+            - $ref: '#/components/schemas/Address'
+            - type: object
+              required: [phone]
+              properties:
+                phone: { type: string }
+        placedAt: { type: string, format: date-time }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [status, note, at]
+            properties:
+              status: { type: string, enum: [PENDING_PAYMENT, CONFIRMED, PACKED, SHIPPED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED] }
+              note: { type: [string, 'null'] }
+              at: { type: string, format: date-time }
+        cancellable: { type: boolean }
+        deliveryOtp: { type: [string, 'null'], description: 'Customer only, while OUT_FOR_DELIVERY: give it to the delivery person' }
+        payment:
+          description: Present while PENDING_PAYMENT, for Razorpay checkout
+          oneOf:
+            - type: object
+              required: [keyId, razorpayOrderId, amountPaise, currency]
+              properties:
+                keyId: { type: string }
+                razorpayOrderId: { type: string }
+                amountPaise: { type: integer }
+                currency: { type: string }
+            - type: 'null'
     Problem:
       type: object
       properties:

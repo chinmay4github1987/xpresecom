@@ -35,6 +35,8 @@ class User(
     @Column(name = "created_at", nullable = false) val createdAt: Instant = Instant.now(),
     @Column(name = "updated_at", nullable = false) var updatedAt: Instant = Instant.now(),
     @Version var version: Long = 0,
+    /** Set when the current phone was confirmed with a one-time code; cleared if the phone changes. */
+    @Column(name = "phone_verified_at") var phoneVerifiedAt: Instant? = null,
 )
 
 /**
@@ -55,3 +57,20 @@ class RefreshToken(
 ) {
     fun isActive(now: Instant): Boolean = usedAt == null && revokedAt == null && now.isBefore(expiresAt)
 }
+
+enum class OtpPurpose { PHONE_VERIFY }
+
+/** A one-time code sent to [target]. Only a hash of the code is stored. */
+@Entity
+@Table(name = "otp_challenges", schema = "identity")
+class OtpChallenge(
+    @Id val id: UUID,
+    @Column(name = "user_id", nullable = false) val userId: UUID,
+    @Enumerated(EnumType.STRING) @Column(nullable = false) val purpose: OtpPurpose,
+    @Column(nullable = false) val target: String,
+    @Column(name = "code_hash", nullable = false) val codeHash: String,
+    @Column(name = "expires_at", nullable = false) val expiresAt: Instant,
+    @Column(nullable = false) var attempts: Int = 0,
+    @Column(name = "consumed_at") var consumedAt: Instant? = null,
+    @Column(name = "created_at", nullable = false) val createdAt: Instant,
+)

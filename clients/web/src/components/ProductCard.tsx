@@ -35,7 +35,7 @@ export function ProductCard({ product }: { product: Product }) {
         ) : null}
         <div className="card__quick">
           <Link className="btn btn--secondary" href={`/products/${product.id}`}>Quick view</Link>
-          <button type="button" className="btn btn--primary">Add</button>
+          <Link className="btn btn--primary" href={`/products/${product.id}`}>Choose size</Link>
         </div>
       </div>
       <div>

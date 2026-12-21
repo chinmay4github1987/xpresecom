@@ -37,7 +37,11 @@ class AuthService(
     private val outbox: OutboxWriter,
     private val clock: Clock,
     @Value("\${xpresecom.security.refresh-token-ttl:P30D}") private val refreshTtl: Duration,
+    /** Comma-separated emails that get the ADMIN role when they register or sign in (operations staff bootstrap). */
+    @Value("\${xpresecom.security.admin-emails:}") adminEmails: String = "",
 ) {
+    private val adminEmails = adminEmails.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
     // Used so a login for an unknown email costs the same as a wrong password.
     private val dummyHash by lazy { passwords.encode("timing-equaliser-not-a-password") }
 
@@ -49,6 +53,7 @@ class AuthService(
             User(id = Ids.uuidV7(clock), email = email, phone = cmd.phone, fullName = cmd.fullName.trim(),
                 passwordHash = passwords.encode(cmd.password)!!, roles = mutableSetOf(cmd.role))
         )
+        grantBootstrapRoles(user)
         outbox.append(IdentityEvents.TOPIC, IdentityEvents.USER_REGISTERED, user.id.toString(),
             mapOf("userId" to user.id.toString(), "roles" to user.roles.map { it.name }))
         return issue(user, familyId = Ids.uuidV7(clock))
@@ -62,6 +67,7 @@ class AuthService(
             throw InvalidCredentialsException()
         }
         if (user.status != UserStatus.ACTIVE || !passwords.matches(password, user.passwordHash)) throw InvalidCredentialsException()
+        grantBootstrapRoles(user)
         return issue(user, familyId = Ids.uuidV7(clock))
     }
 
@@ -103,6 +109,10 @@ class AuthService(
         val now = clock.instant()
         tokens.save(RefreshToken(Ids.uuidV7(clock), user.id, familyId, TokenIssuer.hash(refreshValue), now.plus(refreshTtl), now))
         return TokenPair(access.value, refreshValue, access.expiresIn)
+    }
+
+    private fun grantBootstrapRoles(user: User) {
+        if (user.email in adminEmails) user.roles.add(Role.ADMIN)
     }
 
     private fun normalise(email: String) = email.trim().lowercase()
