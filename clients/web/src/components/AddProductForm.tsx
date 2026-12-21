@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api/client";
-import { CATEGORIES, DEPARTMENTS, IMAGE_TYPES, MAX_IMAGES, SIZES, checkImages, createProduct, uploadProductImages, type Colour, type NewProduct, type Product } from "@/lib/catalog";
+import { CATEGORIES, DEPARTMENTS, IMAGE_TYPES, MAX_IMAGES, SIZE_GROUPS, checkImages, createProduct, uploadProductImages, type Colour, type NewProduct, type Product } from "@/lib/catalog";
 import { withAccessToken } from "@/lib/session";
 import { Field } from "./Field";
 
@@ -111,11 +111,14 @@ export function AddProductForm({ onListed, onSignedOut }: { onListed: (product: 
 
       <fieldset className="vendor-form__group" {...described("sizes")}>
         <legend>Sizes</legend>
-        <div className="chips">
-          {SIZES.map((s) => (
-            <label key={s} className="check-chip"><input type="checkbox" name="sizes" value={s} /> {s}</label>
-          ))}
-        </div>
+        {SIZE_GROUPS.map((g) => (
+          <div key={g.label} className="chips" role="group" aria-label={g.label}>
+            <span className="muted" style={{ fontSize: 12, alignSelf: "center", minWidth: 80 }}>{g.label}</span>
+            {g.sizes.map((s) => (
+              <label key={s} className="check-chip"><input type="checkbox" name="sizes" value={s} /> {s}</label>
+            ))}
+          </div>
+        ))}
         <FieldError id="sizes-error" message={errors.sizes} />
       </fieldset>
 
@@ -141,7 +144,7 @@ export function AddProductForm({ onListed, onSignedOut }: { onListed: (product: 
 
       <div className="field">
         <label className="field">
-          Photos (optional, up to {MAX_IMAGES}; JPEG, PNG or WebP, 2 MB each; the first is the main photo)
+          Photos (optional, up to {MAX_IMAGES}; JPEG, PNG or WebP, 2 MB each; the first is the main photo. A PNG or WebP with a transparent background also dresses the mannequins in the 3D store and works with camera try-on)
           <input ref={photosRef} type="file" name="images" multiple accept={IMAGE_TYPES.join(",")} {...described("images")} />
         </label>
         <FieldError id="images-error" message={errors.images} />

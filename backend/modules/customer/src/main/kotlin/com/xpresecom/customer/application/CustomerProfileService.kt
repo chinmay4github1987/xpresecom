@@ -1,5 +1,6 @@
 package com.xpresecom.customer.application
 
+import com.xpresecom.customer.api.CustomerApi
 import com.xpresecom.customer.domain.ClothingSize
 import com.xpresecom.customer.domain.CustomerProfile
 import com.xpresecom.customer.infrastructure.CustomerProfileRepository
@@ -11,7 +12,10 @@ import java.util.UUID
 data class ProfileUpdate(val preferredSize: ClothingSize?, val city: String?)
 
 @Service
-class CustomerProfileService(private val profiles: CustomerProfileRepository, private val clock: Clock) {
+class CustomerProfileService(private val profiles: CustomerProfileRepository, private val clock: Clock) : CustomerApi {
+
+    @Transactional(readOnly = true)
+    override fun city(userId: UUID): String? = profiles.findById(userId).map { it.city }.orElse(null)
 
     /** A customer who has not saved preferences yet gets an empty, unsaved profile. */
     @Transactional(readOnly = true)

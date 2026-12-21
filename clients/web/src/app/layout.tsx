@@ -14,8 +14,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN">
-      <body>
+    // Browser extensions (Grammarly, password managers…) add attributes to <html>/<body> before React
+    // hydrates. This silences only those two elements' own attributes; mismatches deeper down still report.
+    <html lang="en-IN" suppressHydrationWarning>
+      <body suppressHydrationWarning>
         <Header />
         <main>{children}</main>
         <Footer />

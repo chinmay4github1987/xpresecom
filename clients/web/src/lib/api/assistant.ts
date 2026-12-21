@@ -16,3 +16,12 @@ export function recentTurns(messages: ChatMessage[]): ChatMessage[] {
   const recent = messages.slice(-MAX_CHAT_MESSAGES);
   return recent[0]?.role === "assistant" ? recent.slice(1) : recent;
 }
+
+export type OutfitRequest = components["schemas"]["OutfitRequest"];
+export type Outfit = components["schemas"]["Outfit"];
+export type OutfitsReply = components["schemas"]["OutfitsReply"];
+
+/** Complete outfits from the catalog for an occasion, put together by the AI stylist. */
+export function assistantOutfits(accessToken: string, brief: OutfitRequest, fetchImpl: typeof fetch = fetch): Promise<OutfitsReply> {
+  return request<OutfitsReply>("POST", "/assistant/outfits", { body: brief, accessToken, fetchImpl });
+}

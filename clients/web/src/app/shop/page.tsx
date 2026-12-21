@@ -3,6 +3,9 @@ import Link from "next/link";
 import { ProductCard } from "@/components/ProductCard";
 import { CATEGORIES, searchProducts } from "@/lib/catalog";
 
+// Live catalog (vendors add products at any time): render on every request, never at build time.
+export const dynamic = "force-dynamic";
+
 type Search = { department?: string; category?: string; q?: string };
 type Props = { searchParams: Promise<Search> };
 

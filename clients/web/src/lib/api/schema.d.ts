@@ -206,6 +206,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/products/{productId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The rating summary and the newest 50 reviews. Public; with a token, the caller's own review is marked `mine`. */
+        get: operations["listReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{productId}/reviews/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Creates the caller's review, or edits it. Signed with their first name and initial, their profile city, and the size they received if they bought it here. */
+        put: operations["writeReview"];
+        post?: never;
+        delete: operations["deleteReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/outfits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Complete outfits for an occasion, assembled by the AI stylist from catalog products only (decision matrix, silhouette balance, 60-30-10 colour). Slots the catalog can't fill come back in `missing`. */
+        post: operations["assistantOutfits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stylist notes for the looks that best match a shopper's colouring. The match scores are computed in the browser from a photo that never leaves the device; only these labels are sent. */
+        post: operations["assistantStyle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/phone/otp": {
         parameters: {
             query?: never;
@@ -496,6 +568,11 @@ export interface components {
         };
         /** @enum {string} */
         ClothingSize: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+        /**
+         * @description Clothing sizes, kids' ages, then UK shoe sizes
+         * @enum {string}
+         */
+        ProductSize: "XS" | "S" | "M" | "L" | "XL" | "XXL" | "2Y" | "4Y" | "6Y" | "8Y" | "10Y" | "12Y" | "UK3" | "UK4" | "UK5" | "UK6" | "UK7" | "UK8" | "UK9" | "UK10" | "UK11";
         CustomerProfileUpdate: {
             preferredSize?: components["schemas"]["ClothingSize"] | null;
             city?: string | null;
@@ -526,7 +603,7 @@ export interface components {
             price: number;
             mrp: number;
             colours: components["schemas"]["Colour"][];
-            sizes: components["schemas"]["ClothingSize"][];
+            sizes: components["schemas"]["ProductSize"][];
             tryOnReady: boolean;
             rating: {
                 average: number;
@@ -547,11 +624,11 @@ export interface components {
             /** @enum {string} */
             department: "Women" | "Men" | "Kids" | "Beauty" | "Home" | "Studio";
             /** @enum {string} */
-            category: "Dresses" | "Ethnic wear" | "Workwear" | "Knitwear" | "Coats & jackets" | "Shoes" | "Bags" | "Accessories";
+            category: "Dresses" | "Ethnic wear" | "Casual wear" | "Workwear" | "Knitwear" | "Coats & jackets" | "Shoes" | "Bags" | "Accessories";
             price: number;
             /** @description Defaults to the price; must not be below it */
             mrp?: number | null;
-            sizes: components["schemas"]["ClothingSize"][];
+            sizes: components["schemas"]["ProductSize"][];
             colours: components["schemas"]["Colour"][];
             tryOnReady?: boolean;
         };
@@ -566,6 +643,83 @@ export interface components {
         ChatReply: {
             reply: string;
             products: components["schemas"]["Product"][];
+        };
+        ReviewRequest: {
+            rating: number;
+            comment: string;
+        };
+        Review: {
+            /** Format: uuid */
+            id: string;
+            rating: number;
+            comment: string;
+            /** @description First name and initial */
+            author: string;
+            city?: string | null;
+            /** @description The size the reviewer received */
+            verifiedSize?: string | null;
+            mine: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            edited: boolean;
+        };
+        ReviewSummary: {
+            average?: number | null;
+            count: number;
+            /** @description Counts for 5, 4, 3, 2 and 1 stars */
+            histogram: number[];
+        };
+        ProductReviews: {
+            summary: components["schemas"]["ReviewSummary"];
+            reviews: components["schemas"]["Review"][];
+        };
+        OutfitRequest: {
+            /** @enum {string} */
+            occasion: "picnic" | "shopping" | "party";
+            /** @enum {string} */
+            department: "Women" | "Men" | "Kids";
+            weather?: string;
+            aesthetic?: string;
+            /** @default 2 */
+            count: number;
+        };
+        OutfitPiece: {
+            /** @enum {string} */
+            slot: "TOP" | "BOTTOM" | "ONE_PIECE" | "LAYER" | "FOOTWEAR" | "ACCESSORY";
+            colour: string;
+            note: string;
+            product: components["schemas"]["Product"];
+        };
+        Outfit: {
+            name: string;
+            pieces: components["schemas"]["OutfitPiece"][];
+            missing: string[];
+            why: string;
+        };
+        OutfitsReply: {
+            outfits: components["schemas"]["Outfit"][];
+        };
+        StyleRequest: {
+            /** @enum {string} */
+            undertone: "warm" | "cool" | "neutral";
+            /** @enum {string} */
+            depth: "fair" | "light" | "medium" | "tan" | "deep";
+            /** @enum {string} */
+            contrast: "low" | "medium" | "high";
+            candidates: {
+                /** Format: uuid */
+                productId: string;
+                colour: string;
+                score: number;
+            }[];
+        };
+        StyleAdvice: {
+            headline: string;
+            notes: {
+                productId: string;
+                colour: string;
+                note: string;
+            }[];
         };
         PhoneRequest: {
             /** @description 10-digit Indian mobile */
@@ -1082,6 +1236,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatReply"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReviews"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    writeReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The product's reviews after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReviews"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    deleteReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product's reviews after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReviews"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    assistantOutfits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutfitRequest"];
+            };
+        };
+        responses: {
+            /** @description Outfits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutfitsReply"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    assistantStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleRequest"];
+            };
+        };
+        responses: {
+            /** @description A headline and one note per known candidate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleAdvice"];
                 };
             };
             401: components["responses"]["Problem"];

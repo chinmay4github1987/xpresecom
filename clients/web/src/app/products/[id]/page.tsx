@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 import { BuyBox } from "@/components/BuyBox";
 import Link from "next/link";
 import { Gallery } from "@/components/Gallery";
+import { Reviews } from "@/components/Reviews";
 import { getProduct } from "@/lib/catalog";
+
+// Live catalog (vendors add products at any time): render on every request, never at build time.
+export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -29,6 +33,7 @@ export default async function ProductPage({ params }: Params) {
         <Gallery product={product} />
         <BuyBox product={product} />
       </div>
+      <Reviews productId={product.id} />
     </>
   );
 }

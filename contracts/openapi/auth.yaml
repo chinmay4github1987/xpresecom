@@ -241,6 +241,97 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /products/{productId}/reviews:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listReviews
+      tags: [reviews]
+      description: The rating summary and the newest 50 reviews. Public; with a token, the caller's own review is marked `mine`.
+      security: [{}, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: Reviews
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductReviews' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /products/{productId}/reviews/me:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: writeReview
+      tags: [reviews]
+      description: Creates the caller's review, or edits it. Signed with their first name and initial, their profile city, and the size they received if they bought it here.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewRequest' }
+      responses:
+        '200':
+          description: The product's reviews after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductReviews' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteReview
+      tags: [reviews]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The product's reviews after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductReviews' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /assistant/outfits:
+    post:
+      operationId: assistantOutfits
+      tags: [assistant]
+      description: Complete outfits for an occasion, assembled by the AI stylist from catalog products only (decision matrix, silhouette balance, 60-30-10 colour). Slots the catalog can't fill come back in `missing`.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OutfitRequest' }
+      responses:
+        '200':
+          description: Outfits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OutfitsReply' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /assistant/style:
+    post:
+      operationId: assistantStyle
+      tags: [assistant]
+      description: 'Stylist notes for the looks that best match a shopper''s colouring. The match scores are computed in the browser from a photo that never leaves the device; only these labels are sent.'
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StyleRequest' }
+      responses:
+        '200':
+          description: A headline and one note per known candidate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StyleAdvice' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /me/phone/otp:
     post:
       operationId: requestPhoneOtp
@@ -589,6 +680,10 @@ components:
     ClothingSize:
       type: string
       enum: [XS, S, M, L, XL, XXL]
+    ProductSize:
+      type: string
+      description: Clothing sizes, kids' ages, then UK shoe sizes
+      enum: [XS, S, M, L, XL, XXL, 2Y, 4Y, 6Y, 8Y, 10Y, 12Y, UK3, UK4, UK5, UK6, UK7, UK8, UK9, UK10, UK11]
     CustomerProfileUpdate:
       type: object
       properties:
@@ -622,7 +717,7 @@ components:
         price: { type: integer, description: 'Rupees, inclusive of taxes' }
         mrp: { type: integer }
         colours: { type: array, items: { $ref: '#/components/schemas/Colour' } }
-        sizes: { type: array, items: { $ref: '#/components/schemas/ClothingSize' } }
+        sizes: { type: array, items: { $ref: '#/components/schemas/ProductSize' } }
         tryOnReady: { type: boolean }
         rating:
           oneOf:
@@ -649,10 +744,10 @@ components:
         name: { type: string, maxLength: 120 }
         description: { type: [string, 'null'], maxLength: 2000 }
         department: { type: string, enum: [Women, Men, Kids, Beauty, Home, Studio] }
-        category: { type: string, enum: [Dresses, Ethnic wear, Workwear, Knitwear, Coats & jackets, Shoes, Bags, Accessories] }
+        category: { type: string, enum: [Dresses, Ethnic wear, Casual wear, Workwear, Knitwear, Coats & jackets, Shoes, Bags, Accessories] }
         price: { type: integer, minimum: 1, maximum: 10000000 }
         mrp: { type: [integer, 'null'], description: Defaults to the price; must not be below it }
-        sizes: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ClothingSize' } }
+        sizes: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ProductSize' } }
         colours: { type: array, minItems: 1, maxItems: 8, items: { $ref: '#/components/schemas/Colour' } }
         tryOnReady: { type: boolean }
     ChatMessage:
@@ -672,6 +767,100 @@ components:
       properties:
         reply: { type: string }
         products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+    ReviewRequest:
+      type: object
+      required: [rating, comment]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, minLength: 10, maxLength: 1000 }
+    Review:
+      type: object
+      required: [id, rating, comment, author, mine, createdAt, edited]
+      properties:
+        id: { type: string, format: uuid }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        author: { type: string, description: First name and initial }
+        city: { type: string, nullable: true }
+        verifiedSize: { type: string, nullable: true, description: The size the reviewer received, when bought here }
+        mine: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        edited: { type: boolean }
+    ReviewSummary:
+      type: object
+      required: [count, histogram]
+      properties:
+        average: { type: number, nullable: true }
+        count: { type: integer }
+        histogram: { type: array, minItems: 5, maxItems: 5, items: { type: integer }, description: 'Counts for 5, 4, 3, 2 and 1 stars' }
+    ProductReviews:
+      type: object
+      required: [summary, reviews]
+      properties:
+        summary: { $ref: '#/components/schemas/ReviewSummary' }
+        reviews: { type: array, items: { $ref: '#/components/schemas/Review' } }
+    OutfitRequest:
+      type: object
+      required: [occasion, department]
+      properties:
+        occasion: { type: string, enum: [picnic, shopping, party] }
+        department: { type: string, enum: [Women, Men, Kids] }
+        weather: { type: string, maxLength: 120 }
+        aesthetic: { type: string, maxLength: 120 }
+        count: { type: integer, minimum: 1, maximum: 3, default: 2 }
+    OutfitPiece:
+      type: object
+      required: [slot, colour, note, product]
+      properties:
+        slot: { type: string, enum: [TOP, BOTTOM, ONE_PIECE, LAYER, FOOTWEAR, ACCESSORY] }
+        colour: { type: string }
+        note: { type: string }
+        product: { $ref: '#/components/schemas/Product' }
+    Outfit:
+      type: object
+      required: [name, pieces, missing, why]
+      properties:
+        name: { type: string }
+        pieces: { type: array, items: { $ref: '#/components/schemas/OutfitPiece' } }
+        missing: { type: array, items: { type: string } }
+        why: { type: string }
+    OutfitsReply:
+      type: object
+      required: [outfits]
+      properties:
+        outfits: { type: array, items: { $ref: '#/components/schemas/Outfit' } }
+    StyleRequest:
+      type: object
+      required: [undertone, depth, contrast, candidates]
+      properties:
+        undertone: { type: string, enum: [warm, cool, neutral] }
+        depth: { type: string, enum: [fair, light, medium, tan, deep] }
+        contrast: { type: string, enum: [low, medium, high] }
+        candidates:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            type: object
+            required: [productId, colour, score]
+            properties:
+              productId: { type: string, format: uuid }
+              colour: { type: string, maxLength: 30 }
+              score: { type: integer, minimum: 0, maximum: 100 }
+    StyleAdvice:
+      type: object
+      required: [headline, notes]
+      properties:
+        headline: { type: string }
+        notes:
+          type: array
+          items:
+            type: object
+            required: [productId, colour, note]
+            properties:
+              productId: { type: string }
+              colour: { type: string }
+              note: { type: string }
     PhoneRequest:
       type: object
       required: [phone]

@@ -67,9 +67,20 @@ class ModuleBoundariesTest {
     }
 
     @Test
+    fun `no one outside review touches review internals`() {
+        noClasses().that().resideOutsideOfPackage("com.xpresecom.review..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "com.xpresecom.review.domain..",
+                "com.xpresecom.review.application..",
+                "com.xpresecom.review.infrastructure..",
+            )
+            .check(classes)
+    }
+
+    @Test
     fun `platform does not depend on business modules`() {
         noClasses().that().resideInAPackage("com.xpresecom.platform..")
-            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.customer..", "com.xpresecom.catalog..", "com.xpresecom.assistant..", "com.xpresecom.cart..", "com.xpresecom.order..", "com.xpresecom.core..")
+            .should().dependOnClassesThat().resideInAnyPackage("com.xpresecom.identity..", "com.xpresecom.customer..", "com.xpresecom.catalog..", "com.xpresecom.assistant..", "com.xpresecom.cart..", "com.xpresecom.order..", "com.xpresecom.review..", "com.xpresecom.core..")
             .check(classes)
     }
 }

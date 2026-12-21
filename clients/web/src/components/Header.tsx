@@ -11,7 +11,10 @@ export function Header() {
         <div className="container header__row">
           <Link href="/" className="logo">XpresEcom</Link>
           <nav className="nav" aria-label="Primary">
-            {DEPARTMENTS.map((d) => <Link key={d} href={`/shop?department=${encodeURIComponent(d)}`}>{d}</Link>)}
+            {DEPARTMENTS.slice(0, 3).map((d) => <Link key={d} href={`/shop?department=${encodeURIComponent(d)}`}>{d}</Link>)}
+            <Link href="/shop?category=Shoes">Footwear</Link>
+            <Link href="/stylist">Stylist</Link>
+            {DEPARTMENTS.slice(3).map((d) => <Link key={d} href={`/shop?department=${encodeURIComponent(d)}`}>{d}</Link>)}
           </nav>
           <form className="search" role="search" action="/shop">
             <Icon name="search" size={20} />

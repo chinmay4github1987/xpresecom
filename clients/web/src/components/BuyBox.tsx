@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { addToCart, announceCart } from "@/lib/api/cart";
 import { readSession, withAccessToken } from "@/lib/session";
+import { REVIEW_EVENT, type ReviewSummary } from "@/lib/api/reviews";
 import { Icon } from "./Icon";
+import { Stars } from "./Reviews";
 import { discountPercent, formatInr, type Product } from "@/lib/catalog";
 
 export function BuyBox({ product }: { product: Product }) {
@@ -14,6 +16,17 @@ export function BuyBox({ product }: { product: Product }) {
   const [note, setNote] = useState<{ kind: "ok" | "error" | "signin"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const off = discountPercent(product.price, product.mrp);
+  const [rating, setRating] = useState(product.rating ?? null);
+
+  // The reviews section below announces the new summary when the shopper posts or deletes a review.
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      const s = (e as CustomEvent<ReviewSummary>).detail;
+      setRating(s.average != null && s.count ? { average: s.average, count: s.count } : null);
+    };
+    window.addEventListener(REVIEW_EVENT, onChange);
+    return () => window.removeEventListener(REVIEW_EVENT, onChange);
+  }, []);
 
   async function addToBag() {
     if (!size) return setNote({ kind: "error", text: "Select a size first." });
@@ -36,12 +49,12 @@ export function BuyBox({ product }: { product: Product }) {
     <section className="pdp__info" aria-label="Buy">
       <div className="h3">{product.brand}</div>
       <h1 className="display-l">{product.name}</h1>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }} className="muted">
-        <Icon name="star" size={16} color="var(--status-success)" />
-        {product.rating
-          ? <>{product.rating.average.toFixed(1)} · {product.rating.count.toLocaleString("en-IN")} ratings</>
-          : "No ratings yet"}
-      </div>
+      <a href="#reviews" className="pdp__rating">
+        <Stars value={rating?.average ?? 0} />
+        {rating
+          ? <>{rating.average.toFixed(1)} · {rating.count.toLocaleString("en-IN")} review{rating.count === 1 ? "" : "s"}</>
+          : "No reviews yet · be the first"}
+      </a>
       <div className="pdp__price">
         <strong>{formatInr(product.price)}</strong>
         {off > 0 ? <><span className="price__mrp" style={{ fontSize: 16 }}>MRP {formatInr(product.mrp)}</span><span className="price__off" style={{ fontSize: 16 }}>{off}% off</span></> : null}

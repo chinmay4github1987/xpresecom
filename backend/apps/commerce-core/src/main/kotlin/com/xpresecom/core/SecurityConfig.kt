@@ -42,7 +42,7 @@ class SecurityConfig {
             .authorizeHttpRequests {
                 it.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                 it.requestMatchers("/actuator/health/**", "/v3/api-docs/**").permitAll()
-                it.requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*", "/api/v1/products/*/images/*").permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*", "/api/v1/products/*/images/*", "/api/v1/products/*/reviews").permitAll()
                 it.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 it.requestMatchers("/api/v1/vendors/me/**").hasRole("VENDOR_STAFF")
                 it.anyRequest().authenticated()

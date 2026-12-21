@@ -4,6 +4,7 @@ import com.xpresecom.cart.api.CartApi
 import com.xpresecom.cart.api.DeliveryPricing
 import com.xpresecom.catalog.api.CatalogApi
 import com.xpresecom.identity.api.IdentityApi
+import com.xpresecom.order.api.OrderApi
 import com.xpresecom.order.api.OrderEvents
 import com.xpresecom.order.domain.Address
 import com.xpresecom.order.domain.Order
@@ -56,7 +57,13 @@ class OrderService(
     private val gateway: PaymentGateway,
     private val outbox: OutboxWriter,
     private val clock: Clock,
-) {
+) : OrderApi {
+
+    @Transactional(readOnly = true)
+    override fun deliveredSize(userId: UUID, productId: UUID): String? =
+        orders.findByUserIdAndStatusOrderByPlacedAtDesc(userId, OrderStatus.DELIVERED)
+            .firstNotNullOfOrNull { o -> o.items.firstOrNull { it.productId == productId }?.size }
+
     private val random = SecureRandom()
 
     /**

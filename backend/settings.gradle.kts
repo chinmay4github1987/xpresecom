@@ -21,6 +21,7 @@ include(
     ":modules:assistant",
     ":modules:cart",
     ":modules:order",
+    ":modules:review",
     ":apps:commerce-core",
     ":apps:api-gateway",
 )

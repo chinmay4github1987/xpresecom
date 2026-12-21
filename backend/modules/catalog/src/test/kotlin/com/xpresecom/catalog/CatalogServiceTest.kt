@@ -80,6 +80,13 @@ class CatalogServiceTest {
     }
 
     @Test
+    fun `kids' ages and UK shoe sizes are accepted and kept in run order`() {
+        assertEquals(listOf("4Y", "10Y"), service.create(vendor, valid.copy(sizes = listOf("10y", "4Y"))).sizes)
+        assertEquals(listOf("UK6", "UK10"), service.create(vendor, valid.copy(sizes = listOf("uk10", "UK6"))).sizes)
+        assertThrows<FieldValidationException> { service.create(vendor, valid.copy(sizes = listOf("UK12"))) }
+    }
+
+    @Test
     fun `missing MRP defaults to the price`() {
         assertEquals(1299, service.create(vendor, valid.copy(mrp = null)).mrp)
     }

@@ -17,3 +17,4 @@ xcuserdata/
 .env.local
 .kotlin/
 clients/web/AGENTS.md
+clients/web/public/mediapipe/

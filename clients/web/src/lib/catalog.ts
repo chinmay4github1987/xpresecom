@@ -11,8 +11,15 @@ export type Department = Product["department"];
 export type Store = { id: string; name: string; distanceKm: number; hours: string; note: string };
 
 export const DEPARTMENTS: Department[] = ["Women", "Men", "Kids", "Beauty", "Home", "Studio"];
-export const CATEGORIES: NewProduct["category"][] = ["Dresses", "Ethnic wear", "Workwear", "Knitwear", "Coats & jackets", "Shoes", "Bags", "Accessories"];
-export const SIZES: Product["sizes"] = ["XS", "S", "M", "L", "XL", "XXL"];
+export const CATEGORIES: NewProduct["category"][] = ["Dresses", "Ethnic wear", "Casual wear", "Workwear", "Knitwear", "Coats & jackets", "Shoes", "Bags", "Accessories"];
+export type Size = Product["sizes"][number];
+/** The size runs a vendor picks from, in display order (same list as the server's CatalogTaxonomy). */
+export const SIZE_GROUPS: { label: string; sizes: Size[] }[] = [
+  { label: "Clothing", sizes: ["XS", "S", "M", "L", "XL", "XXL"] },
+  { label: "Kids (age)", sizes: ["2Y", "4Y", "6Y", "8Y", "10Y", "12Y"] },
+  { label: "Shoes (UK)", sizes: ["UK3", "UK4", "UK5", "UK6", "UK7", "UK8", "UK9", "UK10", "UK11"] },
+];
+export const SIZES: Size[] = SIZE_GROUPS.flatMap((g) => g.sizes);
 
 export type ProductQuery = { department?: string; category?: string; q?: string };
 

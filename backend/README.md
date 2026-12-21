@@ -27,6 +27,15 @@ Kotlin 2.2 · Spring Boot 4.0 · PostgreSQL 16 · Kafka · Spring Cloud Gateway.
 - **Razorpay**: set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to *test-mode* keys (`rzp_test_…`) from the Razorpay dashboard to enable "Pay online"; without them checkout offers cash on delivery only. Test cards and UPI IDs are in Razorpay's docs. Refunds for cancelled prepaid orders are marked `REFUND_PENDING` and not yet sent to Razorpay; a payment webhook is also still to do.
 - **Operations staff**: `XPRESECOM_ADMIN_EMAILS=ops@example.com,...` gives those accounts the `ADMIN` role when they register or sign in. They use the web app's `/ops` deliveries console.
 
+### Sample catalogue and its images
+
+Migrations V4 and V9 seed 16 sample products: women's, men's and kids' clothing and footwear, all with
+invented brand names. V10 attaches their pictures from `apps/commerce-core/src/main/resources/seed/product-images`
+(listed in its `manifest.txt`). These are original illustrations drawn by `backend/tools/generate_seed_images.py`
+(Python + Pillow), one transparent WebP per colour, framed so that the web app's 3D store and camera try-on can
+put them on a body (shoulders at 22% height, 27% width). Regenerate with `python backend/tools/generate_seed_images.py`.
+V10 skips any product that already has photos.
+
 ## Run locally
 
 ```bash

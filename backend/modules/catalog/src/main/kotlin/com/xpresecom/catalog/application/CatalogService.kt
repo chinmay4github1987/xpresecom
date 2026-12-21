@@ -58,6 +58,14 @@ class CatalogService(
     override fun findActive(ids: Collection<UUID>): List<ProductView> =
         if (ids.isEmpty()) emptyList() else views(products.findByIdInAndStatus(ids, ProductStatus.ACTIVE))
 
+    @Transactional
+    override fun updateRating(productId: UUID, average: Double?, count: Int) {
+        val product = products.findById(productId).orElseThrow { ProductNotFoundException() }
+        product.ratingAverage = average
+        product.ratingCount = count
+        product.updatedAt = clock.instant()
+    }
+
     /** Case-insensitive department/category match; every search word must appear in brand, name, category or description. */
     @Transactional(readOnly = true)
     fun search(query: ProductQuery): List<ProductView> {

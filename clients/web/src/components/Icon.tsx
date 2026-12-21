@@ -10,6 +10,8 @@ const paths = {
   star: <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />,
   store: <><path d="M3 9l1.5-5h15L21 9" /><path d="M4 9v11h16V9" /><path d="M9 20v-6h6v6" /></>,
   check: <path d="M20 6 9 17l-5-5" />,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
+  walk: <><circle cx="13" cy="4" r="2" /><path d="m7 21 3-6 3 2v4" /><path d="M14 10.5 16 13l3 1" /><path d="M9.5 15 11 9l3 1.5" /></>,
 } as const;
 
 export type IconName = keyof typeof paths;

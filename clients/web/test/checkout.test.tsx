@@ -20,7 +20,7 @@ const product = {
   category: "Dresses", price: 2399, mrp: 3999, colours: [{ name: "Sage", hex: "#A8B89E" }], sizes: ["S", "M"], tryOnReady: false, rating: null, images: [],
 } as const;
 const cart = (quantity = 1, extra: object = {}) => ({
-  lines: [{ id: "line-1", productId: product.id, product, colour: "Sage", size: "M", quantity, lineTotal: 2399 * quantity, problem: null }],
+  lines: [{ id: "line-1", productId: product.id, product, colour: "Sage", size: "M", quantity, lineTotal: 2399 * quantity, problem: null as string | null }],
   itemCount: quantity, subtotal: 2399 * quantity, mrpTotal: 3999 * quantity, deliveryFee: 0, total: 2399 * quantity, freeDeliveryFrom: 999, ready: true, ...extra,
 });
 const profile = (phoneVerified: boolean) => ({

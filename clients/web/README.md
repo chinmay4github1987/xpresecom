@@ -12,6 +12,22 @@ npm test
 npm run gen:api      # regenerate API types from contracts/openapi/auth.yaml
 ```
 
+## 3D store and camera try-on
+
+The landing page is a walk-through store (three.js, loaded only in the browser): drag to look, W A S D or the
+arrow keys to walk, double-click the floor to walk there, click a mannequin for a quick view. The geometry
+lives in `src/lib/store.ts` (tested); the scene is `src/components/store/StoreScene.ts`.
+
+Camera try-on (`src/components/TryOn.tsx`) runs MediaPipe pose detection in the browser. The video never leaves
+the device. Its runtime and model are served from `/mediapipe/`: `npm run dev` and `npm run build` run
+`scripts/tryon-assets.mjs` first, which copies the WebAssembly from `node_modules` and downloads the 5.5 MB pose
+model and the 250 KB selfie segmenter once. `public/mediapipe/` is not committed.
+
+From a photo (even a passport-size close-up) or a frame captured from the camera, try-on builds a **Look Show**:
+the shopper's head is cut out of the background and the garment is drawn full length below it on a lit stage
+(`src/components/tryon/lookShow.ts`). When the shoulders are outside the photo, they are judged from the face
+(`shouldersFromHead` in `src/lib/store.ts`).
+
 ## What is real and what is not yet
 
 | Area | State |

@@ -9,4 +9,5 @@ interface OrderRepository : JpaRepository<Order, UUID> {
     fun findByUserIdAndIdempotencyKey(userId: UUID, idempotencyKey: String): Order?
     fun findByUserIdOrderByPlacedAtDesc(userId: UUID): List<Order>
     fun findByStatusInOrderByPlacedAtAsc(statuses: Collection<OrderStatus>): List<Order>
+    fun findByUserIdAndStatusOrderByPlacedAtDesc(userId: UUID, status: OrderStatus): List<Order>
 }

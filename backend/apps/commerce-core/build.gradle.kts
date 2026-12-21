@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":modules:assistant"))
     implementation(project(":modules:cart"))
     implementation(project(":modules:order"))
+    implementation(project(":modules:review"))
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-actuator")

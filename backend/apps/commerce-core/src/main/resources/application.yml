@@ -10,7 +10,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    schemas: identity,platform,customer,catalog,cart,orders
+    schemas: identity,platform,customer,catalog,cart,orders,reviews
     create-schemas: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}

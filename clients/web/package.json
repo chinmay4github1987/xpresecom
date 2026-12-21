@@ -2,7 +2,9 @@
   "name": "@xpresecom/web",
   "version": "0.1.0",
   "scripts": {
+    "predev": "node scripts/tryon-assets.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/tryon-assets.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -13,9 +15,11 @@
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",
     "@fontsource/playfair-display": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",
@@ -24,6 +28,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
