@@ -19,7 +19,7 @@ class ApiTest {
         "images":[{"id":"i1","url":"/api/v1/products/p1/images/i1"},{"id":"i2","url":"/api/v1/products/p1/images/i2"}],"extra":"ignored"}"""
 
     @Test
-    fun `reads products, ignoring fields it does not know, and passes filters`() = runTest {
+    fun readsProductsIgnoringUnknownFieldsAndPassesFilters() = runTest {
         var url = ""
         val api = XpresApi("http://host:8080/api/v1", HttpClient(MockEngine { req ->
             url = req.url.toString()
@@ -35,7 +35,7 @@ class ApiTest {
     }
 
     @Test
-    fun `refreshes an expired session once, then retries`() = runTest {
+    fun refreshesAnExpiredSessionOnceThenRetries() = runTest {
         val seen = mutableListOf<String>()
         val api = XpresApi("http://h/api/v1", HttpClient(MockEngine { req ->
             val auth = req.headers[HttpHeaders.Authorization].orEmpty()
@@ -53,7 +53,7 @@ class ApiTest {
     }
 
     @Test
-    fun `turns problem details into readable errors`() = runTest {
+    fun turnsProblemDetailsIntoReadableErrors() = runTest {
         val api = XpresApi("http://h/api/v1", HttpClient(MockEngine {
             respond("""{"title":"Unauthorized","detail":"Email or password is incorrect."}""", HttpStatusCode.Unauthorized, jsonHeaders)
         }))
@@ -63,7 +63,7 @@ class ApiTest {
     }
 
     @Test
-    fun `formats rupees with Indian grouping`() {
+    fun formatsRupeesWithIndianGrouping() {
         assertEquals("₹999", formatInr(999))
         assertEquals("₹2,399", formatInr(2399))
         assertEquals("₹1,25,000", formatInr(125000))
