@@ -69,11 +69,11 @@ class AssistantTest {
     fun `system prompt lists each product with its id and facts`() {
         val id = UUID.randomUUID()
         val prompt = AssistantService.systemPrompt(listOf(
-            ProductView(id, "Libas", "Block-print kurta set", "Hand block-printed\ncotton.", "Women", "Ethnic wear", 1899, 2999,
+            ProductView(id, "Chhaap", "Block-print kurta set", "Hand block-printed\ncotton.", "Women", "Ethnic wear", 1899, 2999,
                 listOf(ColourView("Indigo", "#33457A")), listOf("S", "M"), tryOnReady = true, rating = RatingView(4.5, 2210), images = emptyList()),
         ))
         assertTrue(prompt.contains("Catalog (1 products):"))
-        assertTrue(prompt.contains("- id=$id | Libas Block-print kurta set | Women / Ethnic wear | ₹1899 (MRP ₹2999) | sizes S,M | colours Indigo | virtual try-on | rated 4.5 by 2210 | Hand block-printed cotton."))
+        assertTrue(prompt.contains("- id=$id | Chhaap Block-print kurta set | Women / Ethnic wear | ₹1899 (MRP ₹2999) | sizes S,M | colours Indigo | virtual try-on | rated 4.5 by 2210 | Hand block-printed cotton."))
     }
 
     @Test

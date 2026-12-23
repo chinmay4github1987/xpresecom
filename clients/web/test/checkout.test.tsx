@@ -16,7 +16,7 @@ const json = (status: number, body: unknown, type = "application/json") =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
 
 const product = {
-  id: "01940000-0000-7000-8000-000000000001", brand: "Zara Studio", name: "Linen wrap midi dress", description: null, department: "Women",
+  id: "01940000-0000-7000-8000-000000000001", brand: "Meher Studio", name: "Linen wrap midi dress", description: null, department: "Women",
   category: "Dresses", price: 2399, mrp: 3999, colours: [{ name: "Sage", hex: "#A8B89E" }], sizes: ["S", "M"], tryOnReady: false, rating: null, images: [],
 } as const;
 const cart = (quantity = 1, extra: object = {}) => ({
@@ -29,7 +29,7 @@ const profile = (phoneVerified: boolean) => ({
 });
 const order = (status: string, extra: object = {}) => ({
   id: "o1", number: "XE0000000042", status, paymentMethod: "COD", paymentStatus: "PENDING",
-  items: [{ productId: product.id, brand: "Zara Studio", name: "Linen wrap midi dress", colour: "Sage", size: "M", quantity: 1, unitPrice: 2399, mrp: 3999, imageUrl: null, lineTotal: 2399 }],
+  items: [{ productId: product.id, brand: "Meher Studio", name: "Linen wrap midi dress", colour: "Sage", size: "M", quantity: 1, unitPrice: 2399, mrp: 3999, imageUrl: null, lineTotal: 2399 }],
   subtotal: 2399, mrpTotal: 3999, deliveryFee: 0, total: 2399,
   address: { fullName: "Asha Rao", phone: "+919876543210", line1: "12 MG Road", line2: null, city: "Bengaluru", state: "Karnataka", pincode: "560001" },
   placedAt: "2026-12-21T06:00:00Z", timeline: [{ status: "CONFIRMED", note: "Order placed.", at: "2026-12-21T06:00:00Z" }],

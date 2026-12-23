@@ -33,7 +33,7 @@ class CatalogServiceTest {
     private val service = CatalogService(products, images, Clock.fixed(now, ZoneOffset.UTC))
     private val vendor = UUID.randomUUID()
 
-    private fun product(name: String, department: String, category: String, brand: String = "Libas") = Product(
+    private fun product(name: String, department: String, category: String, brand: String = "Chhaap") = Product(
         UUID.randomUUID(), null, brand, name, null, department, category, 999, 1999,
         mutableListOf(Colour("Ivory", "#EFE7D6")), mutableListOf("L", "S"), createdAt = now, updatedAt = now,
     )
@@ -49,7 +49,7 @@ class CatalogServiceTest {
         every { images.save(any()) } answers { firstArg() }
         every { products.findByStatusOrderByCreatedAtDesc(ProductStatus.ACTIVE) } returns listOf(
             product("Block-print kurta set", "Women", "Ethnic wear"),
-            product("Linen wrap midi dress", "Women", "Dresses", brand = "Zara Studio"),
+            product("Linen wrap midi dress", "Women", "Dresses", brand = "Meher Studio"),
             product("Oxford shirt", "Men", "Workwear", brand = "Allen Solly"),
         )
     }
@@ -58,7 +58,7 @@ class CatalogServiceTest {
     fun `search filters by department, category and every search word, ignoring case`() {
         assertEquals(2, service.search(ProductQuery(department = "women")).size)
         assertEquals(listOf("Oxford shirt"), service.search(ProductQuery(category = "WORKWEAR")).map { it.name })
-        assertEquals(listOf("Block-print kurta set"), service.search(ProductQuery(q = "libas  KURTA")).map { it.name })
+        assertEquals(listOf("Block-print kurta set"), service.search(ProductQuery(q = "chhaap  KURTA")).map { it.name })
         assertEquals(emptyList<Any>(), service.search(ProductQuery(q = "kurta shirt")))
     }
 

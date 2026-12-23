@@ -25,7 +25,7 @@ class CartServiceTest {
     private val catalog = mockk<CatalogApi>()
     private val service = CartService(items, catalog, Clock.fixed(now, ZoneOffset.UTC))
     private val user = UUID.randomUUID()
-    private val kurta = ProductView(UUID.randomUUID(), "Libas", "Kurta", null, "Women", "Ethnic wear", 600, 900,
+    private val kurta = ProductView(UUID.randomUUID(), "Chhaap", "Kurta", null, "Women", "Ethnic wear", 600, 900,
         listOf(ColourView("Indigo", "#293359")), listOf("S", "M"), false, null, emptyList())
 
     init {

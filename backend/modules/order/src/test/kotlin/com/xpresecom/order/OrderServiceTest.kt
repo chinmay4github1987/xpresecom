@@ -50,7 +50,7 @@ class OrderServiceTest {
     private val outbox = mockk<OutboxWriter>(relaxed = true)
     private val service = OrderService(orders, cart, catalog, identity, gateway, outbox, Clock.fixed(now, ZoneOffset.UTC))
     private val user = UUID.randomUUID()
-    private val dress = ProductView(UUID.randomUUID(), "Zara Studio", "Linen midi", null, "Women", "Dresses", 2399, 3999,
+    private val dress = ProductView(UUID.randomUUID(), "Meher Studio", "Linen midi", null, "Women", "Dresses", 2399, 3999,
         listOf(ColourView("Sage", "#A8B89E")), listOf("M"), true, null, emptyList())
     private val address = AddressInput("Asha Rao", "12 MG Road", null, "Bengaluru", "Karnataka", "560001")
 

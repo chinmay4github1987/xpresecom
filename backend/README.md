@@ -30,11 +30,16 @@ Kotlin 2.2 · Spring Boot 4.0 · PostgreSQL 16 · Kafka · Spring Cloud Gateway.
 ### Sample catalogue and its images
 
 Migrations V4 and V9 seed 16 sample products: women's, men's and kids' clothing and footwear, all with
-invented brand names. V10 attaches their pictures from `apps/commerce-core/src/main/resources/seed/product-images`
-(listed in its `manifest.txt`). These are original illustrations drawn by `backend/tools/generate_seed_images.py`
-(Python + Pillow), one transparent WebP per colour, framed so that the web app's 3D store and camera try-on can
-put them on a body (shoulders at 22% height, 27% width). Regenerate with `python backend/tools/generate_seed_images.py`.
-V10 skips any product that already has photos.
+invented brand names (V12 renames four that V4 had given real brands' names). Their photos live in
+`apps/commerce-core/src/main/resources/seed/product-images` (listed in its `manifest.txt`): one
+photorealistic studio shot per colour, generated with an image model (Figma AI, `gpt-image-2.5-flare`;
+originals in the Figma file "XpresEcom – product photography"), not photos of any brand's product.
+`backend/tools/prepare_seed_photos.py SRC_DIR` keys out the plain studio backdrop and frames each one so the
+web app's 3D store and camera try-on can put it on a body (shoulders at 18% height across 27% width;
+footwear soles at 70%). V10 attaches them on a new database; V12 replaces the earlier drawn illustrations
+on an existing one, with new image ids (image URLs are cached as immutable) and order lines repointed.
+Vendors' own products use the photos vendors upload. The old illustration generator,
+`backend/tools/generate_seed_images.py`, is kept for offline regeneration.
 
 ## Run locally
 

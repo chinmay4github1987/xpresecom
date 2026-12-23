@@ -7,7 +7,7 @@ import { saveSession } from "@/lib/session";
 const json = (status: number, body: unknown, type = "application/json") =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": type } });
 const product = {
-  id: "01940000-0000-7000-8000-000000000001", brand: "Zara Studio", name: "Linen wrap midi dress", description: null, department: "Women",
+  id: "01940000-0000-7000-8000-000000000001", brand: "Meher Studio", name: "Linen wrap midi dress", description: null, department: "Women",
   category: "Dresses", price: 2399, mrp: 3999, colours: [], sizes: ["M"], tryOnReady: true, rating: null, images: [],
 };
 

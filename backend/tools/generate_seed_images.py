@@ -9,7 +9,7 @@ product cards, the 3D store's mannequins and the camera try-on overlay. Run from
 Output: backend/apps/commerce-core/src/main/resources/seed/product-images/<productId>/NN.webp plus
 manifest.txt, which migration V10 reads. Pass --out DIR and --only KIND:#hex,#hex to draw elsewhere.
 
-Apparel is drawn with the shoulders at y=90 and x=146..254 of a 400x500 frame (22% and 27% of the image),
+Apparel is drawn with the shoulders at y=90 and x=146..254 of a 400x500 frame (18% and 27% of the image),
 the anchor the camera try-on uses. Footwear is drawn as a side-view pair centred in the frame.
 """
 import argparse

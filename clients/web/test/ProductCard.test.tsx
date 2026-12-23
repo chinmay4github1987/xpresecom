@@ -4,7 +4,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { discountPercent, formatInr, type Product } from "@/lib/catalog";
 
 const product: Product = {
-  id: "01940000-0000-7000-8000-000000000001", brand: "Zara Studio", name: "Linen wrap midi dress", description: null, price: 2399, mrp: 3999, department: "Women", category: "Dresses",
+  id: "01940000-0000-7000-8000-000000000001", brand: "Meher Studio", name: "Linen wrap midi dress", description: null, price: 2399, mrp: 3999, department: "Women", category: "Dresses",
   colours: [{ name: "Sage", hex: "#A8B89E" }, { name: "Navy", hex: "#293359" }, { name: "Wine", hex: "#8C3345" }, { name: "Sand", hex: "#DBCDB3" }],
   sizes: ["S", "M"], tryOnReady: true, rating: { average: 4.4, count: 10 }, images: [],
 };
@@ -23,7 +23,7 @@ describe("pricing helpers", () => {
 describe("ProductCard", () => {
   it("shows brand, price, MRP, discount, try-on tag and extra colour count", () => {
     render(<ProductCard product={product} />);
-    expect(screen.getByText("Zara Studio")).toBeInTheDocument();
+    expect(screen.getByText("Meher Studio")).toBeInTheDocument();
     expect(screen.getByText("₹2,399")).toBeInTheDocument();
     expect(screen.getByText("₹3,999")).toBeInTheDocument();
     expect(screen.getByText("40% off")).toBeInTheDocument();
