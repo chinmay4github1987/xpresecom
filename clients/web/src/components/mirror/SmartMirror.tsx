@@ -353,7 +353,7 @@ export function SmartMirror({ products, onClose }: { products: Product[]; onClos
                     <Icon name="camera" size={18} /> {dept ? "Upload your photo" : "Choose a collection first"}
                   </button>
                   {error ? <p className="mirror__error" role="alert">{error}</p> : null}
-                  <p className="mirror__fine">A front-facing photo works best. Show yourself down to the hips and I can match shape as well as colour. Your photo stays on this device. For adults only: please don&apos;t upload photos of children.</p>
+                  <p className="mirror__fine">A front-facing photo works best. Show yourself down to the hips and I can match shape as well as colour. Your photo stays on this device{aiOn ? " unless you ask for an AI picture and agree to send it" : ""}. For adults only: please don&apos;t upload photos of children.</p>
                   {!signedIn ? <p className="mirror__fine"><Link href="/login">Sign in</Link> first if you want accepted pieces to go into your bag.</p> : null}
                 </div>
               ) : null}
