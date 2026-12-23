@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { IndianEdit } from "@/components/IndianEdit";
 import { ProductCard } from "@/components/ProductCard";
 import { Collections } from "@/components/store/Collections";
 import { StoreExperience } from "@/components/store/StoreExperience";
@@ -15,6 +16,7 @@ export default async function HomePage() {
       <StoreExperience products={products} />
 
       <div className="container">
+        <IndianEdit products={products} />
         <Collections products={products} />
 
         <section className="section" aria-labelledby="picked">

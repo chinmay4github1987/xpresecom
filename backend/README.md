@@ -38,6 +38,9 @@ originals in the Figma file "XpresEcom – product photography"), not photos of 
 web app's 3D store and camera try-on can put it on a body (shoulders at 18% height across 27% width;
 footwear soles at 70%). V10 attaches them on a new database; V12 replaces the earlier drawn illustrations
 on an existing one, with new image ids (image URLs are cached as immutable) and order lines repointed.
+V13 and V14 add five pieces of Indian occasion wear (products 17 to 21). Their photos, AI-made in Canva, show a model
+instead of the garment alone, so they are not marked ready for try-on and stay off the 3D store's mannequins and out of
+the manifest.
 Vendors' own products use the photos vendors upload. The old illustration generator,
 `backend/tools/generate_seed_images.py`, is kept for offline regeneration.
 
