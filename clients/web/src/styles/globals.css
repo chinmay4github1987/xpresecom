@@ -423,3 +423,19 @@ button.link:disabled { opacity: 0.5; cursor: default; }
 .stylist__loading span { height: 360px; border-radius: var(--radius-lg); background: linear-gradient(90deg, var(--bg-subtle), var(--bg-canvas), var(--bg-subtle)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .outfit, .stylist__loading span { animation: none; } }
+
+/* The store's "5D" controls: time of day, motion, sound, tour, HD. */
+.store3d__dock { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 2; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100% - 32px); padding: 6px; border-radius: var(--radius-pill); background: rgba(28, 21, 18, 0.6); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.14); }
+.store3d__seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.06); }
+.store3d__seg button, .store3d__chip { border: 0; background: transparent; color: rgba(255, 255, 255, 0.82); padding: 7px 12px; border-radius: var(--radius-pill);
+  font: inherit; font-size: 12px; font-weight: 500; display: inline-flex; gap: 5px; align-items: center; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.store3d__seg button:hover, .store3d__chip:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.store3d__seg button[aria-pressed="true"], .store3d__chip[aria-pressed="true"] { background: #F4EDE3; color: #2A1F19; }
+.store3d__now { font-size: 12px; color: #E9C97A; padding: 0 8px; }
+.ar-overlay { position: fixed; inset: auto 16px 32px; z-index: 10; padding: 12px 16px; border-radius: 12px; background: rgba(28, 21, 18, 0.7); color: #fff; text-align: center; font-size: 14px; }
+.ar-overlay p { margin: 0; }
+@media (max-width: 760px) {
+  .store3d__dock { bottom: auto; top: 112px; border-radius: 16px; }
+  .store3d__seg { flex-wrap: wrap; justify-content: center; }
+}

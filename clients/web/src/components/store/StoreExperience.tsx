@@ -1,16 +1,30 @@
 "use client";
 
 // The landing page's walk-in store. The 3D scene (three.js) is loaded only in the browser, after the page
-// is interactive; the tabs, the bay listing and the quick view are ordinary HTML over it, so every product
-// in the store can also be reached by keyboard and screen reader without the 3D view.
+// is interactive; the tabs, the bay listing, the quick view and the "5D" controls (time of day, motion,
+// sound, guided tour, HD) are ordinary HTML over it, so every product in the store can also be reached by
+// keyboard and screen reader without the 3D view. The quick view offers "View in your room" (AR) where the
+// browser supports it.
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiAssetUrl } from "@/lib/api/client";
 import { discountPercent, formatInr, type Product } from "@/lib/catalog";
-import { BAY_COPY, BAYS, groupByBay, imageForColour, type Bay } from "@/lib/store";
+import { BAY_COPY, BAYS, bayOf, groupByBay, imageForColour, type Bay } from "@/lib/store";
+import { TIME_LABEL, TIMES, type TimeOfDay } from "@/lib/storeMood";
 import { Icon } from "../Icon";
 import { TryOn } from "../TryOn";
-import type { StoreItem, StoreScene } from "./StoreScene";
+import type { ArKind } from "./arView";
+import type { Quality, StoreItem, StoreScene } from "./StoreScene";
+
+/** A short buzz on phones that support it (Android); silently nothing elsewhere. */
+function buzz(pattern: number | number[]) {
+  try { navigator.vibrate?.(pattern); } catch { /* not allowed: ignore */ }
+}
+
+function defaultQuality(): Quality {
+  const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  return coarse || window.innerWidth < 760 ? "standard" : "high";
+}
 
 function webglAvailable(): boolean {
   try {
@@ -31,6 +45,13 @@ export function StoreExperience({ products }: { products: Product[] }) {
   const [hovered, setHovered] = useState<Product | null>(null);
   const [selected, setSelected] = useState<Product | null>(null);
   const [tryOn, setTryOn] = useState<{ product: Product; colour?: string } | null>(null);
+  const [time, setTime] = useState<TimeOfDay>("golden");
+  const [autoTime, setAutoTime] = useState(false);
+  const [motion, setMotion] = useState(true);
+  const [sound, setSound] = useState(false);
+  const [touring, setTouring] = useState(false);
+  const [quality, setQuality] = useState<Quality>("standard");
+  const [ar, setAr] = useState<ArKind>(null);
 
   useEffect(() => {
     const viewport = viewportRef.current, tag = tagRef.current;
@@ -45,12 +66,27 @@ export function StoreExperience({ products }: { products: Product[] }) {
         return { product, bay: b, imageUrl: url ? apiAssetUrl(url) : undefined };
       })])) as Record<Bay, StoreItem[]>;
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      sceneRef.current = new StoreScene(viewport, items, {
+      const q = defaultQuality();
+      setMotion(!reduced);
+      setQuality(q);
+      const scene: StoreScene = new StoreScene(viewport, items, {
         onHover: (item) => setHovered(item?.product ?? null),
-        onSelect: (item) => setSelected(item.product),
-        onBay: setBay,
+        onSelect: (item) => {
+          setSelected(item.product);
+          scene.celebrate(item);
+          buzz(15);
+        },
+        onBay: (b) => {
+          setBay(b);
+          if (b) buzz(6);
+        },
         onReady: () => setStatus("ready"),
-      }, { tag }, reduced);
+        onTime: setTime,
+        onTour: setTouring,
+      }, { tag }, reduced, q);
+      sceneRef.current = scene;
+      const { arSupport } = await import("./arView");
+      if (!disposed) setAr(await arSupport());
     })().catch((err) => {
       console.error("3D store failed to start", err);
       if (!disposed) setStatus("failed");
@@ -66,6 +102,24 @@ export function StoreExperience({ products }: { products: Product[] }) {
     setSelected(null);
     sceneRef.current?.goTo(to);
     viewportRef.current?.focus({ preventScroll: true });
+  }
+
+  function chooseTime(t: TimeOfDay | "auto") {
+    setAutoTime(t === "auto");
+    if (t !== "auto") setTime(t);
+    sceneRef.current?.setTime(t);
+  }
+
+  function toggleSound() {
+    const on = !sound;
+    setSound(on);
+    sceneRef.current?.setSound(on); // inside the click, so the browser lets audio start
+  }
+
+  function toggleTour() {
+    setSelected(null);
+    if (touring) sceneRef.current?.stopTour();
+    else sceneRef.current?.startTour();
   }
 
   const listed = bay ? byBay[bay] : [];
@@ -105,6 +159,26 @@ export function StoreExperience({ products }: { products: Product[] }) {
           </div>
         ) : null}
 
+        {status === "ready" ? (
+          <div className="store3d__dock" role="toolbar" aria-label="Store experience">
+            <div className="store3d__seg" role="group" aria-label="Time of day">
+              <button type="button" aria-pressed={autoTime} onClick={() => chooseTime("auto")} title="Let the day pass">
+                <Icon name="clock" size={14} /> Live
+              </button>
+              {TIMES.map((t) => (
+                <button key={t} type="button" aria-pressed={!autoTime && time === t} onClick={() => chooseTime(t)}>{TIME_LABEL[t]}</button>
+              ))}
+            </div>
+            <button type="button" className="store3d__chip" aria-pressed={motion} onClick={() => { setMotion(!motion); sceneRef.current?.setMotion(!motion); }}>Motion</button>
+            <button type="button" className="store3d__chip" aria-pressed={sound} onClick={toggleSound}>Sound</button>
+            <button type="button" className="store3d__chip" aria-pressed={touring} onClick={toggleTour}>{touring ? "Stop tour" : "Guided tour"}</button>
+            <button type="button" className="store3d__chip" aria-pressed={quality === "high"}
+              onClick={() => { const q = quality === "high" ? "standard" : "high"; setQuality(q); sceneRef.current?.setQuality(q); }}
+              title="Bloom, sharper shadows and edges">HD</button>
+            {autoTime ? <span className="store3d__now" aria-live="polite">{TIME_LABEL[time]}</span> : null}
+          </div>
+        ) : null}
+
         {status === "ready" && !selected ? (
           <p className="store3d__help"><Icon name="walk" size={16} /> Drag to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk · double-click the floor to walk there</p>
         ) : null}
@@ -132,17 +206,40 @@ export function StoreExperience({ products }: { products: Product[] }) {
           </div>
         ) : null}
 
-        {selected ? <QuickView product={selected} onClose={() => setSelected(null)} onTryOn={(colour) => setTryOn({ product: selected, colour })} /> : null}
+        {selected ? <QuickView product={selected} ar={ar} onClose={() => setSelected(null)} onTryOn={(colour) => setTryOn({ product: selected, colour })} /> : null}
       </div>
       {tryOn ? <TryOn product={tryOn.product} initialColour={tryOn.colour} onClose={() => setTryOn(null)} /> : null}
     </section>
   );
 }
 
-function QuickView({ product, onClose, onTryOn }: { product: Product; onClose: () => void; onTryOn: (colour?: string) => void }) {
+function QuickView({ product, ar, onClose, onTryOn }: { product: Product; ar: ArKind; onClose: () => void; onTryOn: (colour?: string) => void }) {
   const [colour, setColour] = useState(product.colours[0]?.name);
+  const [arState, setArState] = useState<"idle" | "starting" | "live" | "placed" | "error">("idle");
+  const overlayRef = useRef<HTMLDivElement>(null);
   const url = imageForColour(product, colour);
   const off = discountPercent(product.price, product.mrp);
+  const bay = bayOf(product);
+
+  async function viewInRoom() {
+    if (!bay) return;
+    const item = { bay, imageUrl: url ? apiAssetUrl(url) : undefined, label: `${product.brand} ${product.name}` };
+    const mod = await import("./arView");
+    try {
+      setArState("starting");
+      if (ar === "quicklook") {
+        await mod.openQuickLook(item);
+        setArState("idle");
+      } else if (overlayRef.current) {
+        await mod.startWebXr(item, overlayRef.current, () => setArState("idle"), () => setArState("placed"));
+        setArState("live");
+      }
+    } catch (err) {
+      console.error("AR failed to start", err);
+      setArState("error");
+    }
+  }
+
   return (
     <aside className="store3d__quick" aria-label={`${product.brand} ${product.name}`}>
       <button type="button" className="icon-btn store3d__close" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button>
@@ -168,7 +265,17 @@ function QuickView({ product, onClose, onTryOn }: { product: Product; onClose: (
         {product.tryOnReady ? (
           <button type="button" className="btn btn--ai" onClick={() => onTryOn(colour)}><Icon name="camera" size={18} /> Try on with camera</button>
         ) : null}
+        {ar && bay ? (
+          <button type="button" className="btn btn--secondary" onClick={viewInRoom} disabled={arState === "starting"}>
+            <Icon name="cube" size={18} /> {arState === "starting" ? "Opening camera…" : "View in your room"}
+          </button>
+        ) : null}
         <Link className="btn btn--primary" href={`/products/${product.id}`}>View details</Link>
+      </div>
+      {arState === "error" ? <p className="muted" role="alert" style={{ margin: 0, fontSize: 13 }}>AR couldn&apos;t start on this device.</p> : null}
+      {/* Shown over the camera view during a WebXR session (dom-overlay). */}
+      <div ref={overlayRef} className="ar-overlay" hidden={arState !== "live" && arState !== "placed"}>
+        <p>{arState === "placed" ? "Tap elsewhere on the floor to move it." : "Point your phone at the floor, then tap to place the display."}</p>
       </div>
     </aside>
   );

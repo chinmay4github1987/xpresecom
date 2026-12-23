@@ -1,23 +1,36 @@
-// The walk-through boutique, in three.js. It builds the room (wood floor, panelled walls, lit department
-// bays, pendant lights, plants), dresses mannequins in the products' transparent images, and handles walking
-// (keys, double-click), looking (drag, cursor drift), hovering and picking. React mounts it (StoreExperience)
-// and gets events back; positions and geometry come from lib/store so the layout is tested without WebGL.
+// The walk-through boutique, in three.js, in "5D": the three dimensions of the room, time (the light moves
+// from morning to night through windows and skylights, mannequins turn, fabric sways, dust drifts, a guided
+// tour walks you round) and the senses (spatial sound per department, sparkles and a chime on picking).
+// It builds the room, dresses the displays (./displays) in the products' photos, and handles walking (keys,
+// double-click), looking (drag, cursor drift), hovering and picking. React mounts it (StoreExperience) and gets
+// events back; positions, geometry and lighting come from lib/store and lib/storeMood so they are tested without WebGL.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import type { Product } from "@/lib/catalog";
 import {
-  BAY_LAYOUT, BAYS, ENTRANCE, EYE_HEIGHT, FIGURES, ROOM, SHOULDER_RATIO,
-  bayInView, clampToWalkable, dressFigure, facing, slotPositions, viewpoint,
-  type Bay, type Figure,
+  BAY_LAYOUT, BAYS, ENTRANCE, EYE_HEIGHT, ROOM,
+  bayInView, clampToWalkable, facing, slotPositions, viewpoint,
+  type Bay,
 } from "@/lib/store";
+import { DAY_SECONDS, dialOf, moodAt, timeAt, tourStops, type Mood, type TimeOfDay, type TourStop } from "@/lib/storeMood";
+import { BRASS, buildDisplay, photoTexture, type ClothClock } from "./displays";
+import { StoreAudio } from "./storeAudio";
 
 export type StoreItem = { product: Product; bay: Bay; imageUrl?: string };
+export type Quality = "standard" | "high";
 
 export type StoreEvents = {
   onHover: (item: StoreItem | null) => void;
   onSelect: (item: StoreItem) => void;
   onBay: (bay: Bay | null) => void;
   onReady: () => void;
+  onTime?: (time: TimeOfDay) => void;
+  onTour?: (active: boolean) => void;
 };
 
 const BAY_STYLE: Record<Bay, { wall: string; sign: string }> = {
@@ -26,12 +39,6 @@ const BAY_STYLE: Record<Bay, { wall: string; sign: string }> = {
   Kids: { wall: "#93AE95", sign: "KIDS" },
   Footwear: { wall: "#A9704F", sign: "FOOTWEAR" },
 };
-const FINISH: Record<Exclude<Bay, "Footwear">, { color: string; roughness: number }> = {
-  Women: { color: "#F1EBE2", roughness: 0.32 },
-  Men: { color: "#4A4A50", roughness: 0.45 },
-  Kids: { color: "#E4CFAE", roughness: 0.6 },
-};
-const BRASS = { color: "#C9A548", metalness: 1, roughness: 0.32 };
 
 type Pose = { x: number; z: number; yaw: number; pitch: number };
 
@@ -46,6 +53,19 @@ export class StoreScene {
   private readonly cleanups: (() => void)[] = [];
   private readonly keys = new Set<string>();
   private readonly textureLoader = new THREE.TextureLoader();
+  private readonly clock: ClothClock = { value: 0 };
+
+  // Lights and surfaces the time of day drives.
+  private hemi!: THREE.HemisphereLight;
+  private sun!: THREE.DirectionalLight;
+  private readonly spots: THREE.SpotLight[] = [];
+  private readonly pendants: THREE.PointLight[] = [];
+  private readonly glows: THREE.MeshBasicMaterial[] = [];
+  private readonly windows: THREE.Mesh[] = [];
+  private readonly beams: THREE.MeshBasicMaterial[] = [];
+  private dust!: THREE.Points;
+  private sprite!: THREE.Texture;
+  private sparkles: { points: THREE.Points; velocity: Float32Array; age: number } | null = null;
 
   private pose: Pose = { x: ENTRANCE.x, z: 10.4, yaw: ENTRANCE.yaw, pitch: -0.02 };
   private target: Pose = { x: ENTRANCE.x, z: ENTRANCE.z, yaw: ENTRANCE.yaw, pitch: -0.06 };
@@ -62,15 +82,27 @@ export class StoreScene {
   private visible = true;
   private readyFired = false;
 
+  private dial = dialOf("golden");
+  private dialTarget: number | null = null;
+  private autoTime = false;
+  private time: TimeOfDay = "golden";
+  private motion: boolean;
+  private turn = 0; // 0..1, how far the turntables are running
+  private tour: { stops: TourStop[]; index: number; dwell: number } | null = null;
+  private audio: StoreAudio | null = null;
+  private composer: EffectComposer | null = null;
+  private quality: Quality = "standard";
+
   constructor(
     private readonly container: HTMLElement,
     items: Record<Bay, StoreItem[]>,
     private readonly events: StoreEvents,
     private readonly hud: { tag: HTMLElement },
     private readonly reducedMotion = false,
+    quality: Quality = "standard",
   ) {
+    this.motion = !reducedMotion;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -89,25 +121,106 @@ export class StoreScene {
     this.scene.fog = new THREE.Fog("#1c1512", 16, 30);
 
     this.floor = this.buildRoom();
+    this.buildWindows();
     this.buildLights();
     for (const bay of BAYS) this.buildBay(bay, items[bay]);
+    this.buildDust();
+    this.applyMood(moodAt(this.dial));
     if (reducedMotion) Object.assign(this.pose, this.target);
 
     this.bindInput();
-    this.resize();
+    this.setQuality(quality);
     this.loop();
   }
 
   /** Walk to a bay's viewpoint, or back to the entrance. */
   goTo(where: Bay | "entrance") {
-    const v = where === "entrance" ? ENTRANCE : viewpoint(where);
-    this.target = { x: v.x, z: v.z, yaw: v.yaw, pitch: where === "entrance" ? -0.06 : -0.1 };
-    if (this.reducedMotion) Object.assign(this.pose, this.target);
+    this.stopTour();
+    this.walkTo(where);
+  }
+
+  /** Set the time of day (the light glides there), or let the day run on its own. */
+  setTime(time: TimeOfDay | "auto") {
+    if (time === "auto") {
+      this.autoTime = true;
+      this.dialTarget = null;
+      return;
+    }
+    this.autoTime = false;
+    this.dialTarget = dialOf(time);
+    if (this.reducedMotion) this.dial = this.dialTarget;
+  }
+
+  /** Turntables, swaying fabric and drifting dust on or off. */
+  setMotion(on: boolean) {
+    this.motion = on;
+  }
+
+  /** "high": bloom, SMAA, sharper shadows and pixels; "standard": a plain render for slower devices. */
+  setQuality(q: Quality) {
+    this.quality = q;
+    const high = q === "high";
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1.5));
+    for (const s of this.spots) {
+      const size = high ? 2048 : 1024;
+      if (s.shadow.mapSize.x !== size) {
+        s.shadow.mapSize.set(size, size);
+        s.shadow.map?.dispose();
+        s.shadow.map = null;
+      }
+    }
+    this.composer?.dispose();
+    this.composer = null;
+    if (high) {
+      const c = new EffectComposer(this.renderer);
+      c.addPass(new RenderPass(this.scene, this.camera));
+      c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.45, 0.95));
+      c.addPass(new SMAAPass());
+      c.addPass(new OutputPass());
+      this.composer = c;
+    }
+    this.resize();
+  }
+
+  /** Spatial sound on or off. Call from a click handler: browsers only start audio after a gesture. */
+  setSound(on: boolean) {
+    if (on && !this.audio) {
+      this.audio = new StoreAudio();
+      this.audio.update(this.pose.x, this.pose.z, this.pose.yaw);
+    } else if (!on && this.audio) {
+      void this.audio.dispose();
+      this.audio = null;
+    }
+  }
+
+  /** Walk round every bay, pausing at each; any walking or looking by the shopper ends it. */
+  startTour() {
+    this.tour = { stops: tourStops(), index: 0, dwell: 0 };
+    this.walkTo(this.tour.stops[0].at);
+    this.events.onTour?.(true);
+  }
+
+  stopTour() {
+    if (!this.tour) return;
+    this.tour = null;
+    this.events.onTour?.(false);
+  }
+
+  /** A burst of sparkles over a display and a chime: feedback for picking a product. */
+  celebrate(item: StoreItem) {
+    this.audio?.chime();
+    const group = this.pickables.find((g) => g.userData.item === item);
+    if (!group || this.reducedMotion) return;
+    const at = (group.userData.anchor as THREE.Vector3).clone();
+    group.localToWorld(at);
+    this.burst(at);
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
     for (const c of this.cleanups) c();
+    if (this.audio) void this.audio.dispose();
+    this.composer?.dispose();
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.geometry) mesh.geometry.dispose();
@@ -122,6 +235,12 @@ export class StoreScene {
     this.renderer.domElement.remove();
   }
 
+  private walkTo(where: Bay | "entrance") {
+    const v = where === "entrance" ? ENTRANCE : viewpoint(where);
+    this.target = { x: v.x, z: v.z, yaw: v.yaw, pitch: where === "entrance" ? -0.06 : -0.1 };
+    if (this.reducedMotion) Object.assign(this.pose, this.target);
+  }
+
   // ---------------------------------------------------------------- room
 
   private track<T extends { dispose: () => void }>(d: T): T {
@@ -131,6 +250,12 @@ export class StoreScene {
 
   private std(color: string, opts: THREE.MeshStandardMaterialParameters = {}) {
     return new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts });
+  }
+
+  private glow(color: string) {
+    const m = new THREE.MeshBasicMaterial({ color });
+    this.glows.push(m);
+    return m;
   }
 
   private add(geo: THREE.BufferGeometry, mat: THREE.Material, at: [number, number, number], opts: { shadow?: boolean; receive?: boolean; rotY?: number } = {}) {
@@ -146,14 +271,16 @@ export class StoreScene {
   private buildRoom(): THREE.Mesh {
     const { halfWidth: W, halfDepth: D, height: H } = ROOM;
 
+    // Oiled oak under a satin lacquer: the clearcoat picks up the room's lights.
     const wood = canvasTexture(1024, 1024, drawWood);
     wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
     wood.repeat.set(9, 9);
     wood.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const floor = this.add(new THREE.PlaneGeometry(W * 2, D * 2), this.std("#ffffff", { map: wood, roughness: 0.5 }), [0, 0, 0]);
+    const floorMat = new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.55, clearcoat: 0.45, clearcoatRoughness: 0.18 });
+    const floor = this.add(new THREE.PlaneGeometry(W * 2, D * 2), floorMat, [0, 0, 0]);
     floor.rotation.x = -Math.PI / 2;
 
-    const rug = this.add(new THREE.CircleGeometry(3.1, 64), this.std("#ffffff", { map: canvasTexture(1024, 1024, drawRug), roughness: 1 }), [0, 0.006, 2.2]);
+    const rug = this.add(new THREE.CircleGeometry(3.1, 64), new THREE.MeshPhysicalMaterial({ map: canvasTexture(1024, 1024, drawRug), roughness: 1, sheen: 0.6, sheenColor: new THREE.Color("#E9DCC8") }), [0, 0.006, 2.2]);
     rug.rotation.x = -Math.PI / 2;
 
     const plaster = this.std("#E8DED1", { roughness: 0.95 });
@@ -183,16 +310,17 @@ export class StoreScene {
     const ceiling = this.add(new THREE.PlaneGeometry(W * 2, D * 2), this.std("#2B2420", { roughness: 1 }), [0, H, 0]);
     ceiling.rotation.x = Math.PI / 2;
     // Recessed downlights: glowing discs in a grid.
-    const glow = new THREE.MeshBasicMaterial({ color: "#FFE9C7" });
+    const downlight = this.glow("#FFE9C7");
     const disc = new THREE.CircleGeometry(0.13, 24);
     for (let x = -8; x <= 8; x += 4) for (let z = -8; z <= 8; z += 4) {
-      const d = this.add(disc, glow, [x, H - 0.01, z]);
+      if (Math.abs(x) <= 2 && z >= -2 && z <= 6) continue; // the skylight is here
+      const d = this.add(disc, downlight, [x, H - 0.01, z]);
       d.rotation.x = Math.PI / 2;
     }
 
     // Pendant lamps over the centre.
     const shade = this.std("#C9A548", { ...BRASS, side: THREE.DoubleSide });
-    const bulb = new THREE.MeshBasicMaterial({ color: "#FFF1D6" });
+    const bulb = this.glow("#FFF1D6");
     for (const [x, z] of [[-1.4, 1.4], [0, 2.6], [1.4, 1.4]] as const) {
       this.add(new THREE.CylinderGeometry(0.006, 0.006, 1.4, 6), brass, [x, H - 0.7, z], { receive: false });
       this.add(new THREE.ConeGeometry(0.32, 0.3, 32, 1, true), shade, [x, H - 1.5, z], { receive: false });
@@ -200,22 +328,87 @@ export class StoreScene {
       const lamp = new THREE.PointLight("#FFD9A8", 9, 7, 2);
       lamp.position.set(x, H - 1.7, z);
       this.scene.add(lamp);
+      this.pendants.push(lamp);
     }
 
     // Centre podium with a sculptural plant, and planters by the door.
-    this.add(new THREE.CylinderGeometry(1.0, 1.08, 0.42, 64), this.std("#F2EEE8", { roughness: 0.25, metalness: 0.05 }), [0, 0.21, 2.2], { shadow: true });
+    this.add(new THREE.CylinderGeometry(1.0, 1.08, 0.42, 64), new THREE.MeshPhysicalMaterial({ color: "#E9E3DA", roughness: 0.45, clearcoat: 0.25, clearcoatRoughness: 0.4 }), [0, 0.21, 2.2], { shadow: true });
     this.add(new THREE.TorusGeometry(1.04, 0.018, 8, 96), brass, [0, 0.42, 2.2]).rotation.x = Math.PI / 2;
     this.plant(0, 0.42, 2.2, 0.85);
     this.plant(-4.6, 0, 8.8, 1);
     this.plant(4.6, 0, 8.8, 1);
 
     // Velvet ottomans in the shoe gallery and a bench in the kids' corner.
-    const velvet = this.std("#6E2D3B", { roughness: 0.9 });
+    const velvet = new THREE.MeshPhysicalMaterial({ color: "#6E2D3B", roughness: 0.9, sheen: 1, sheenColor: new THREE.Color("#C27A8A"), sheenRoughness: 0.4 });
     this.add(new THREE.CylinderGeometry(0.42, 0.42, 0.44, 40), velvet, [1.0, 0.22, -5.6], { shadow: true });
     this.add(new THREE.CylinderGeometry(0.42, 0.42, 0.44, 40), velvet, [7.0, 0.22, -5.6], { shadow: true });
     this.add(new THREE.BoxGeometry(1.8, 0.4, 0.5), this.std("#B98B5E", { roughness: 0.6 }), [-4, 0.2, -4.6], { shadow: true });
 
     return floor;
+  }
+
+  /**
+   * The sky, which tells the time: a skylight over the centre, clerestory windows above the back bays, and tall
+   * shopfront windows either side of the door. Each is a sky gradient (vertex colours, updated with the mood);
+   * soft beams of sunlight fall from the clerestory.
+   */
+  private buildWindows() {
+    const { halfWidth: W, halfDepth: D, height: H } = ROOM;
+    const frame = this.std("#2A2420", { roughness: 0.5, metalness: 0.3 });
+    const pane = (w: number, h: number) => {
+      const geo = new THREE.PlaneGeometry(w, h, 1, 1);
+      geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(4 * 3), 3));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+      this.windows.push(mesh);
+      return mesh;
+    };
+
+    // Skylight: a recessed well in the ceiling with mullions.
+    const sky = pane(3.6, 7.6);
+    sky.position.set(0, H - 0.006, 2);
+    sky.rotation.x = Math.PI / 2;
+    this.scene.add(sky);
+    for (const x of [-1.8, 0, 1.8]) this.add(new THREE.BoxGeometry(0.06, 0.08, 7.6), frame, [x, H - 0.04, 2]);
+    for (let z = -1.8; z <= 5.8; z += 1.9) this.add(new THREE.BoxGeometry(3.6, 0.08, 0.06), frame, [0, H - 0.04, z]);
+
+    // Clerestory windows above the kids' and shoe bays (back wall) and along the side walls.
+    const clerestory: { at: [number, number, number]; rotY: number; len: number }[] = [
+      { at: [0, 3.82, -D + 0.02], rotY: 0, len: 18 },
+      { at: [-W + 0.02, 3.82, 0], rotY: Math.PI / 2, len: 18 },
+      { at: [W - 0.02, 3.82, 0], rotY: -Math.PI / 2, len: 18 },
+    ];
+    for (const c of clerestory) {
+      const strip = pane(c.len, 0.56);
+      strip.position.set(...c.at);
+      strip.rotation.y = c.rotY;
+      this.scene.add(strip);
+      const inward = new THREE.Vector3(Math.sin(c.rotY), 0, Math.cos(c.rotY));
+      const along = new THREE.Vector3(Math.cos(c.rotY), 0, -Math.sin(c.rotY));
+      for (let i = -c.len / 2; i <= c.len / 2 + 0.01; i += 1.5) {
+        const p = new THREE.Vector3(...c.at).addScaledVector(along, i).addScaledVector(inward, 0.02);
+        this.add(new THREE.BoxGeometry(0.05, 0.6, 0.05), frame, [p.x, c.at[1], p.z], { rotY: c.rotY });
+      }
+    }
+    // Shopfront windows either side of the door.
+    for (const x of [-6.4, 6.4]) {
+      const win = pane(5, 2.9);
+      win.position.set(x, 1.95, D - 0.02);
+      win.rotation.y = Math.PI;
+      this.scene.add(win);
+      this.add(new THREE.BoxGeometry(5.1, 0.08, 0.08), frame, [x, 3.42, D - 0.05]);
+      this.add(new THREE.BoxGeometry(5.1, 0.08, 0.08), frame, [x, 0.5, D - 0.05]);
+      for (const dx of [-2.5, -0.83, 0.83, 2.5]) this.add(new THREE.BoxGeometry(0.06, 2.95, 0.08), frame, [x + dx, 1.95, D - 0.05]);
+    }
+
+    // Sunbeams: tall, faint, additive slabs slanting down from the back clerestory.
+    for (const x of [-6.5, -2.2, 2.2, 6.5]) {
+      const mat = new THREE.MeshBasicMaterial({ color: "#FFE2B0", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      this.beams.push(mat);
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 5.2), mat);
+      beam.position.set(x, 2.2, -D + 1.9);
+      beam.rotation.set(-0.62, 0, 0);
+      this.scene.add(beam);
+    }
   }
 
   private plant(x: number, y: number, z: number, scale: number) {
@@ -235,10 +428,12 @@ export class StoreScene {
   }
 
   private buildLights() {
-    this.scene.add(new THREE.HemisphereLight("#FFF4E4", "#4A3528", 0.55));
-    const fill = new THREE.DirectionalLight("#FFE8CC", 0.35);
-    fill.position.set(2, 6, 8);
-    this.scene.add(fill);
+    this.hemi = new THREE.HemisphereLight("#FFF4E4", "#4A3528", 0.55);
+    this.scene.add(this.hemi);
+    // Daylight through the skylight and windows (no shadow: the spots cast those).
+    this.sun = new THREE.DirectionalLight("#FFE8CC", 0.35);
+    this.sun.position.set(2, 8, 4);
+    this.scene.add(this.sun);
     for (const bay of BAYS) {
       const { centre, normal } = BAY_LAYOUT[bay];
       const spot = new THREE.SpotLight("#FFE2BD", 70, 13, 0.72, 0.65, 1.6);
@@ -249,7 +444,34 @@ export class StoreScene {
       spot.shadow.bias = -0.0004;
       spot.shadow.normalBias = 0.02;
       this.scene.add(spot, spot.target);
+      this.spots.push(spot);
     }
+  }
+
+  /** Lights, sky and air for a moment of the day. */
+  private applyMood(m: Mood) {
+    this.hemi.color.set(m.hemiSky);
+    this.hemi.groundColor.set(m.hemiGround);
+    this.hemi.intensity = m.hemi;
+    this.sun.color.set(m.sun);
+    this.sun.intensity = m.sunIntensity * 0.6;
+    this.scene.environmentIntensity = m.env;
+    this.renderer.toneMappingExposure = m.exposure;
+    (this.scene.background as THREE.Color).set(m.background);
+    (this.scene.fog as THREE.Fog).color.set(m.background);
+    for (const s of this.spots) { s.color.set(m.spot); s.intensity = m.spotIntensity; }
+    for (const p of this.pendants) p.intensity = m.pendant;
+    for (const g of this.glows) g.color.set(m.glow);
+    const top = new THREE.Color(m.sky), bottom = new THREE.Color(m.horizon);
+    for (const w of this.windows) {
+      const c = w.geometry.getAttribute("color") as THREE.BufferAttribute;
+      // PlaneGeometry vertex order: top-left, top-right, bottom-left, bottom-right.
+      c.setXYZ(0, top.r, top.g, top.b); c.setXYZ(1, top.r, top.g, top.b);
+      c.setXYZ(2, bottom.r, bottom.g, bottom.b); c.setXYZ(3, bottom.r, bottom.g, bottom.b);
+      c.needsUpdate = true;
+    }
+    for (const b of this.beams) { b.color.set(m.sun); b.opacity = Math.max(0, m.sunIntensity - 0.3) * 0.06; }
+    if (this.dust) (this.dust.material as THREE.PointsMaterial).opacity = 0.25 + m.sunIntensity * 0.25;
   }
 
   // ---------------------------------------------------------------- bays
@@ -264,7 +486,7 @@ export class StoreScene {
     // Coloured backdrop with a lit cove above and the bay's name in brass letters.
     this.add(new THREE.BoxGeometry(width, 3.3, 0.12), this.std(BAY_STYLE[bay].wall, { roughness: 0.9 }), [back.x, 1.75, back.z], { rotY });
     const cove = back.clone().addScaledVector(new THREE.Vector3(normal.x, 0, normal.z), 0.1);
-    this.add(new THREE.BoxGeometry(width, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: "#FFE6BF" }), [cove.x, 3.38, cove.z], { rotY });
+    this.add(new THREE.BoxGeometry(width, 0.05, 0.05), this.glow("#FFE6BF"), [cove.x, 3.38, cove.z], { rotY });
     for (const side of [-1, 1]) {
       const p = cove.clone().addScaledVector(along, (side * width) / 2);
       this.add(new THREE.BoxGeometry(0.08, 3.3, 0.08), this.std(BRASS.color, BRASS), [p.x, 1.75, p.z], { rotY });
@@ -280,97 +502,63 @@ export class StoreScene {
       return;
     }
     items.forEach((item, i) => {
-      const group = bay === "Footwear" ? this.shoeStand(item, i) : this.mannequin(FIGURES[bay], FINISH[bay], item);
+      const map = item.imageUrl ? photoTexture(this.textureLoader, item.imageUrl) : undefined;
+      const group = buildDisplay(bay, map, { clock: this.clock, index: i });
       group.position.set(slots[i].x, 0, slots[i].z);
       group.rotation.y = rotY;
       group.userData.item = item;
+      group.userData.phase = i * 1.3 + BAYS.indexOf(bay);
       this.scene.add(group);
       this.pickables.push(group);
     });
   }
 
-  private mannequin(f: Figure, finish: { color: string; roughness: number }, item: StoreItem): THREE.Group {
-    const g = new THREE.Group();
-    const H = f.height;
-    const body = new THREE.MeshPhysicalMaterial({ color: finish.color, roughness: finish.roughness, clearcoat: 0.4, clearcoatRoughness: 0.3 });
-    const metal = this.std(BRASS.color, BRASS);
-    const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z = 0) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      g.add(m);
-      return m;
-    };
+  // ---------------------------------------------------------------- air: dust and sparkles
 
-    // Base and stand.
-    part(new THREE.CylinderGeometry(0.3, 0.32, 0.04, 40), metal, 0, 0.02);
-    part(new THREE.CylinderGeometry(0.012, 0.012, H * 0.3, 8), metal, 0, H * 0.15, -0.06);
-
-    // Torso: a lathe from hip to neck, flattened front to back.
-    const shoulderY = H * SHOULDER_RATIO;
-    const profile = [
-      [0.001, H * 0.46], [f.hip * 0.82, H * 0.47], [f.hip, H * 0.53], [f.waist, H * 0.62], [f.chest, H * 0.71],
-      [f.chest * 1.02, H * 0.76], [f.shoulder * 0.5, shoulderY - 0.02], [f.shoulder * 0.3, shoulderY + 0.02], [H * 0.028, shoulderY + 0.03], [0.001, shoulderY + 0.031],
-    ].map(([r, y]) => new THREE.Vector2(r, y));
-    const torso = part(new THREE.LatheGeometry(profile, 40), body, 0, 0);
-    torso.scale.z = 0.66;
-    part(new THREE.CylinderGeometry(H * 0.026, H * 0.03, H * 0.06, 20), body, 0, shoulderY + 0.055);
-    const head = part(new THREE.SphereGeometry(H * 0.062, 32, 24), body, 0, H * 0.925);
-    head.scale.set(0.86, 1.12, 0.95);
-
-    // Arms hang slightly away from the body; legs stand together.
-    const armLen = H * 0.36, armR = Math.max(0.026, H * 0.021);
-    for (const side of [-1, 1]) {
-      const arm = part(new THREE.CapsuleGeometry(armR, armLen, 6, 16), body, side * (f.shoulder / 2 + armR * 0.4), shoulderY - armLen / 2 - 0.02);
-      arm.rotation.z = side * 0.07;
-      const legLen = H * 0.42, legR = Math.max(0.04, H * 0.032);
-      part(new THREE.CapsuleGeometry(legR, legLen, 6, 16), body, side * f.hip * 0.42, H * 0.045 + legLen / 2 + legR);
+  private buildDust() {
+    const n = 700;
+    const pos = new Float32Array(n * 3);
+    const rnd = mulberry(42);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (rnd() * 2 - 1) * (ROOM.halfWidth - 0.5);
+      pos[i * 3 + 1] = rnd() * (ROOM.height - 0.3) + 0.2;
+      pos[i * 3 + 2] = (rnd() * 2 - 1) * (ROOM.halfDepth - 0.5);
     }
-
-    // The garment: the product image on a shallow curve in front of the torso, shoulders on shoulders.
-    if (item.imageUrl) {
-      const dress = dressFigure(f);
-      const arc = 0.9;
-      const radius = dress.width / arc;
-      const front = f.chest * 0.66 + 0.035;
-      const geo = new THREE.CylinderGeometry(radius, radius, dress.height, 32, 1, true, -arc / 2, arc);
-      const map = this.textureLoader.load(item.imageUrl);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.anisotropy = 4;
-      const cloth = new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.85 });
-      const garment = new THREE.Mesh(geo, cloth);
-      garment.position.set(0, dress.centreY, front - radius);
-      garment.castShadow = true;
-      garment.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
-      g.add(garment);
-    }
-    g.userData.anchor = new THREE.Vector3(0, H + 0.12, 0);
-    return g;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.sprite = this.track(spriteTexture());
+    this.dust = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 0.035, map: this.sprite, transparent: true, opacity: 0.4, depthWrite: false,
+      blending: THREE.AdditiveBlending, color: "#FFE9C8", sizeAttenuation: true,
+    }));
+    this.scene.add(this.dust);
   }
 
-  private shoeStand(item: StoreItem, i: number): THREE.Group {
-    const g = new THREE.Group();
-    const top = i % 2 ? 0.5 : 0.72;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.62, top, 0.46), this.std("#EFE6DA", { roughness: 0.35 }));
-    plinth.position.y = top / 2;
-    plinth.castShadow = plinth.receiveShadow = true;
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.02, 0.48), this.std(BRASS.color, BRASS));
-    lip.position.y = top;
-    g.add(plinth, lip);
-    if (item.imageUrl) {
-      const map = this.textureLoader.load(item.imageUrl);
-      map.colorSpace = THREE.SRGBColorSpace;
-      const w = 1.05, h = w * 1.25;
-      const shoe = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.6 }));
-      // Soles sit 70% down the image, 0.2·h below its centre: rest them on the plinth.
-      shoe.position.set(0, top + 0.012 + h * 0.2, 0.02);
-      shoe.castShadow = true;
-      shoe.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
-      g.add(shoe);
+  private burst(at: THREE.Vector3) {
+    this.clearSparkles();
+    const n = 90;
+    const pos = new Float32Array(n * 3);
+    const velocity = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      pos.set([at.x, at.y - 0.3, at.z], i * 3);
+      const a = Math.random() * Math.PI * 2, up = 0.6 + Math.random() * 1.4, out = 0.4 + Math.random() * 0.9;
+      velocity.set([Math.cos(a) * out, up, Math.sin(a) * out], i * 3);
     }
-    g.userData.anchor = new THREE.Vector3(0, top + 0.6, 0);
-    return g;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 0.07, map: this.sprite, color: "#F3DA92", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.scene.add(points);
+    this.sparkles = { points, velocity, age: 0 };
+  }
+
+  private clearSparkles() {
+    if (!this.sparkles) return;
+    this.scene.remove(this.sparkles.points);
+    this.sparkles.points.geometry.dispose();
+    (this.sparkles.points.material as THREE.Material).dispose();
+    this.sparkles = null;
   }
 
   // ---------------------------------------------------------------- input
@@ -393,6 +581,7 @@ export class StoreScene {
         const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 4) this.drag.moved = true;
         if (this.drag.moved) {
+          this.stopTour();
           this.target.yaw += dx * 0.0042;
           this.target.pitch = clamp(this.target.pitch + dy * 0.0032, -0.5, 0.35);
           this.drag.x = e.clientX;
@@ -419,6 +608,7 @@ export class StoreScene {
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hit = this.raycaster.intersectObject(this.floor)[0];
       if (!hit) return;
+      this.stopTour();
       const p = clampToWalkable({ x: hit.point.x, z: hit.point.z });
       Object.assign(this.target, p);
     });
@@ -427,6 +617,7 @@ export class StoreScene {
     on(this.container, "keydown", (e) => {
       if (!keyed.includes(e.code)) return;
       e.preventDefault();
+      this.stopTour();
       this.keys.add(e.code);
     });
     on(this.container, "keyup", (e) => this.keys.delete(e.code));
@@ -448,7 +639,7 @@ export class StoreScene {
     if (Math.abs(this.pointer.x) > 1 || Math.abs(this.pointer.y) > 1) return null;
     this.raycaster.setFromCamera(this.pointer, this.camera);
     for (const hit of this.raycaster.intersectObjects(this.pickables, true)) {
-      // Skip see-through parts of a garment image.
+      // Skip see-through parts of a product photo.
       if (!opaqueAt(hit)) continue;
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData.item) o = o.parent;
@@ -461,6 +652,8 @@ export class StoreScene {
     const { clientWidth: w, clientHeight: h } = this.container;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 72 : 58;
     this.camera.updateProjectionMatrix();
@@ -475,8 +668,12 @@ export class StoreScene {
     this.last = now;
     if (!this.visible || document.hidden) return;
 
+    this.advanceTime(dt);
+    this.advanceTour(dt);
+    this.animate(dt, now);
+
     this.walk(dt);
-    const k = this.reducedMotion ? 1 : 1 - Math.exp(-dt * 3.2);
+    const k = this.reducedMotion ? 1 : 1 - Math.exp(-dt * (this.tour ? 1.6 : 3.2));
     this.pose.x += (this.target.x - this.pose.x) * k;
     this.pose.z += (this.target.z - this.pose.z) * k;
     this.pose.yaw += (this.target.yaw - this.pose.yaw) * k;
@@ -488,6 +685,7 @@ export class StoreScene {
     const bob = this.reducedMotion ? 0 : Math.min(Math.hypot(this.target.x - this.pose.x, this.target.z - this.pose.z), 1) * Math.sin(now / 160) * 0.015;
     this.camera.position.set(this.pose.x, EYE_HEIGHT + bob, this.pose.z);
     this.camera.rotation.set(this.pose.pitch + this.drift.pitch, this.pose.yaw + this.drift.yaw, 0, "YXZ");
+    this.audio?.update(this.pose.x, this.pose.z, this.pose.yaw + this.drift.yaw);
 
     this.updateHover();
     if (now - this.lastBayCheck > 250) {
@@ -498,12 +696,85 @@ export class StoreScene {
         this.events.onBay(bay);
       }
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
     if (!this.readyFired) {
       this.readyFired = true;
       this.events.onReady();
     }
   };
+
+  /** The day: runs on its own in auto mode, else glides to the chosen time the short way round the dial. */
+  private advanceTime(dt: number) {
+    if (this.autoTime) this.dial = (this.dial + dt / DAY_SECONDS) % 1;
+    else if (this.dialTarget !== null) {
+      let d = this.dialTarget - this.dial;
+      if (d > 0.5) d -= 1;
+      if (d < -0.5) d += 1;
+      if (Math.abs(d) < 0.0005) {
+        this.dial = this.dialTarget;
+        this.dialTarget = null;
+      } else this.dial = (this.dial + d * (1 - Math.exp(-dt * 1.4)) + 1) % 1;
+    } else return;
+    this.applyMood(moodAt(this.dial));
+    const named = timeAt(this.dial);
+    if (named !== this.time) {
+      this.time = named;
+      this.events.onTime?.(named);
+    }
+  }
+
+  private advanceTour(dt: number) {
+    const tour = this.tour;
+    if (!tour) return;
+    const stop = tour.stops[tour.index];
+    const arrived = Math.hypot(this.pose.x - stop.x, this.pose.z - stop.z) < 0.2 && Math.abs(this.pose.yaw - this.target.yaw) < 0.06;
+    if (!arrived) return;
+    tour.dwell += dt;
+    if (tour.dwell < stop.dwell) return;
+    if (tour.index === tour.stops.length - 1) return this.stopTour();
+    tour.index++;
+    tour.dwell = 0;
+    this.walkTo(tour.stops[tour.index].at);
+  }
+
+  /** Turntables, fabric, dust and sparkles. Motion off eases the turntables back to face front. */
+  private animate(dt: number, now: number) {
+    const moving = this.motion && !this.reducedMotion;
+    this.turn += ((moving ? 1 : 0) - this.turn) * (1 - Math.exp(-dt * 2));
+    if (moving) this.clock.value += dt;
+    const t = now / 1000;
+    for (const g of this.pickables) {
+      const table = g.userData.turntable as THREE.Object3D | undefined;
+      if (table) table.rotation.y = Math.sin(t * 0.35 + (g.userData.phase as number)) * 0.42 * this.turn;
+    }
+    if (moving) {
+      const pos = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const a = pos.array as Float32Array;
+      for (let i = 0; i < a.length; i += 3) {
+        a[i] += Math.sin(t * 0.3 + i) * 0.0009;
+        a[i + 1] += 0.0012 + Math.sin(t * 0.5 + i * 0.7) * 0.0006;
+        a[i + 2] += Math.cos(t * 0.27 + i) * 0.0009;
+        if (a[i + 1] > ROOM.height - 0.1) a[i + 1] = 0.2;
+      }
+      pos.needsUpdate = true;
+    }
+    const sp = this.sparkles;
+    if (sp) {
+      sp.age += dt;
+      const pos = sp.points.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const a = pos.array as Float32Array;
+      for (let i = 0; i < a.length; i += 3) {
+        sp.velocity[i + 1] -= 2.2 * dt;
+        a[i] += sp.velocity[i] * dt;
+        a[i + 1] += sp.velocity[i + 1] * dt;
+        a[i + 2] += sp.velocity[i + 2] * dt;
+      }
+      pos.needsUpdate = true;
+      (sp.points.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - sp.age / 1.4);
+      if (sp.age > 1.4) this.clearSparkles();
+    }
+  }
 
   private walk(dt: number) {
     if (!this.keys.size) return;
@@ -576,6 +847,18 @@ function alphaProbe(img: HTMLImageElement): CanvasRenderingContext2D | null {
   }
   probes.set(img, ctx);
   return ctx;
+}
+
+/** A soft round dot, for dust and sparkles. */
+function spriteTexture(): THREE.CanvasTexture {
+  return canvasTexture(64, 64, (ctx, w) => {
+    const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.35, "rgba(255,255,255,0.5)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, w);
+  });
 }
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
