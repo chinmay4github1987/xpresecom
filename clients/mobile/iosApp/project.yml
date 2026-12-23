@@ -1,0 +1,26 @@
+# Generates iosApp.xcodeproj on a Mac:  brew install xcodegen && xcodegen generate   (run in clients/mobile/iosApp)
+name: iosApp
+options:
+  bundleIdPrefix: com.xpresecom
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    sources: [iosApp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xpresecom.ios
+        PRODUCT_NAME: XpresEcom
+        INFOPLIST_FILE: iosApp/Info.plist
+        # The shared Kotlin framework, built by the script below into this folder.
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: ["-framework", "Shared"]
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Build shared Kotlin framework
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode

@@ -12,11 +12,12 @@ AI-first fashion marketplace: discover, try on virtually, find stock in nearby s
 
 | Part | State |
 | --- | --- |
-| `clients/web` (Next.js storefront) | Built and verified: lint, typecheck, 42 tests, production build pass |
-| `backend` (Kotlin, Phase 1 identity) | Written, **not yet compiled** – see [backend/README.md](backend/README.md) |
+| `clients/web` (Next.js storefront, "5D" walk-through store) | Lint, typecheck and 104 tests pass; run locally against the backend |
+| `backend` (Kotlin modular monolith) | Compiles; module tests pass; all migrations applied on Postgres 16 – see [backend/README.md](backend/README.md) |
+| `clients/mobile` (Kotlin Multiplatform, Compose) | Android APK builds, shared tests pass; iOS needs a Mac with Xcode – see [clients/mobile/README.md](clients/mobile/README.md) |
 | `contracts/openapi/auth.yaml` | Validated with openapi-spec-validator |
 | `infrastructure/docker` | `docker compose config` validates |
-| Android / iOS (KMP), AI platform | Not started |
+| AI platform (Python) | Not started |
 
 CI in `.github/workflows/ci.yml` runs all of the above on every push.
 

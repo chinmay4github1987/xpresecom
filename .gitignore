@@ -18,3 +18,4 @@ xcuserdata/
 .kotlin/
 clients/web/AGENTS.md
 clients/web/public/mediapipe/
+clients/mobile/iosApp/iosApp.xcodeproj/
