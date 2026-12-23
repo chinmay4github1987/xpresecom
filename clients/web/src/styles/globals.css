@@ -439,3 +439,93 @@ button.link:disabled { opacity: 0.5; cursor: default; }
   .store3d__dock { bottom: auto; top: 112px; border-radius: 16px; }
   .store3d__seg { flex-wrap: wrap; justify-content: center; }
 }
+
+/* ---- Smart mirror ---- */
+.store3d__tab--mirror { display: inline-flex; align-items: center; gap: 6px; color: #BDF3FF; }
+.mirror__backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 12px; overflow: auto; color: #E8F7FB;
+  background: radial-gradient(ellipse at 50% 30%, rgba(24, 48, 58, 0.94), rgba(6, 11, 14, 0.97) 70%); backdrop-filter: blur(6px); }
+.mirror { --light: #7FE9FF; width: min(860px, 100%); display: grid; gap: 12px; justify-items: center; outline: none; }
+.mirror__head { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+.mirror__head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.mirror__x { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(127, 233, 255, 0.35); background: transparent; color: inherit; cursor: pointer; }
+.mirror__row { width: 100%; display: flex; align-items: center; justify-content: center; gap: clamp(12px, 5vw, 56px); }
+.mirror__frame { padding: 9px; border-radius: 22px; background: linear-gradient(135deg, #4A5257, #14181A 30%, #2D3337 55%, #0D1011 80%, #565F64); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 46px rgba(127, 233, 255, 0.2); }
+.mirror__glass { position: relative; height: min(64vh, 660px); min-height: 400px; aspect-ratio: 2 / 3; max-width: calc(100vw - 48px); border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, #56646C, #2B353B 45%, #46535A 70%, #1F272B);
+  box-shadow: inset 0 0 0 2px var(--light), inset 0 0 26px rgba(127, 233, 255, 0.45); }
+.mirror__canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.26s ease-in, opacity 0.26s ease-in; }
+.mirror__canvas[hidden] { display: none; }
+.mirror__glass[data-leaving="left"] .mirror__canvas { transform: translateX(-60%); opacity: 0; }
+.mirror__glass[data-leaving="right"] .mirror__canvas { transform: translateX(60%); opacity: 0; }
+.mirror__sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0.03) 42%, transparent 43%, transparent 62%, rgba(255, 255, 255, 0.07) 68%, transparent 76%);
+  box-shadow: inset 0 0 0 2px var(--light), inset 0 0 22px rgba(127, 233, 255, 0.35); border-radius: 14px; }
+.mirror__grid { position: absolute; inset: 0; background: linear-gradient(rgba(127, 233, 255, 0.14) 1px, transparent 1px) 0 0 / 100% 28px, linear-gradient(90deg, rgba(127, 233, 255, 0.14) 1px, transparent 1px) 0 0 / 28px 100%; }
+.mirror__beam { position: absolute; left: 0; right: 0; height: 90px; background: linear-gradient(transparent, rgba(127, 233, 255, 0.35) 92%, #EFFDFF 97%, transparent); animation: mirror-beam 1.9s ease-in-out infinite alternate; }
+@keyframes mirror-beam { from { top: -90px; } to { top: 100%; } }
+.mirror__panel { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 26px; text-align: center; }
+.mirror__panel p { margin: 0; }
+.mirror__lead { font-size: 22px; line-height: 29px; font-weight: 600; text-wrap: balance; }
+.mirror__fine { font-size: 12px; line-height: 17px; color: #C6DCE3; }
+.mirror__fine a, .mirror__note a { color: var(--light); text-decoration: underline; }
+.mirror__error { padding: 8px 12px; border-radius: 10px; background: rgba(120, 22, 36, 0.8); font-size: 13px; }
+.mirror__cta { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--light); color: #06232B; font: inherit; font-weight: 600; cursor: pointer; }
+.mirror__cta:disabled { background: rgba(127, 233, 255, 0.22); color: #CFE6EC; cursor: not-allowed; }
+.mirror__plain { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.mirror__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.mirror__chips button { min-width: 44px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(127, 233, 255, 0.45); background: rgba(8, 22, 28, 0.55); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.mirror__chips button[aria-pressed="true"] { background: var(--light); color: #06232B; font-weight: 600; }
+.mirror__meter { position: absolute; top: 14px; right: 14px; width: 92px; height: 92px; display: grid; place-content: center; text-align: center; border-radius: 50%; background: rgba(6, 18, 23, 0.66); }
+.mirror__meter svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; }
+.mirror__meter strong { font-size: 21px; line-height: 23px; font-variant-numeric: tabular-nums; }
+.mirror__meter span { font-size: 11px; color: #BFE9F3; }
+.mirror__ticks { stroke: rgba(127, 233, 255, 0.55); stroke-width: 3; stroke-dasharray: 0.6 1.4; }
+.mirror__track { stroke: rgba(127, 233, 255, 0.18); stroke-width: 6; }
+.mirror__value { stroke: var(--light); stroke-width: 6; transition: stroke-dasharray 0.6s ease-out; filter: drop-shadow(0 0 3px var(--light)); }
+.mirror__status { position: absolute; left: 14px; right: 14px; bottom: 16px; margin: 0; padding: 10px; border-radius: 10px; background: rgba(6, 18, 23, 0.72); text-align: center; font-size: 14px; }
+.mirror__info { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 4px; padding: 44px 18px 16px; background: linear-gradient(transparent, rgba(5, 13, 17, 0.9) 45%); font-size: 13px; }
+.mirror__info strong { font-size: 17px; }
+.mirror__bar { display: grid; grid-template-columns: 96px 1fr 38px; align-items: center; gap: 8px; font-size: 12px; }
+.mirror__bar i { height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--light) var(--v), rgba(127, 233, 255, 0.2) var(--v)); }
+.mirror__bar b { text-align: right; font-variant-numeric: tabular-nums; }
+.mirror__act { flex: none; width: 104px; height: 104px; display: grid; place-content: center; justify-items: center; gap: 2px; border-radius: 50%; border: 2px solid var(--c); background: radial-gradient(circle, transparent 55%, color-mix(in srgb, var(--c) 30%, transparent)); color: var(--c);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 14%, transparent), 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); transition: transform 0.15s, box-shadow 0.15s; }
+.mirror__act--no { --c: #FF8296; }
+.mirror__act--yes { --c: #6FF5C1; }
+.mirror__act:hover:not(:disabled) { transform: scale(1.06); box-shadow: 0 0 0 9px color-mix(in srgb, var(--c) 18%, transparent), 0 0 40px color-mix(in srgb, var(--c) 65%, transparent); }
+.mirror__act:disabled { opacity: 0.55; cursor: default; }
+.mirror__controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 22px; }
+.mirror__swatches { display: flex; gap: 10px; }
+.mirror__swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.5); cursor: pointer; }
+.mirror__swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px #10191D, 0 0 0 5px var(--light); }
+.mirror__note { margin: 0; font-size: 14px; }
+.mirror__note--error { color: #FFB3BF; }
+.mirror__note--ok { color: #8DF7CE; }
+.mirror__reel { position: relative; display: flex; gap: 10px; max-width: 100%; overflow-x: auto; padding: 4px 4px 8px; }
+.mirror__reel button { flex: none; width: 74px; padding: 5px; display: grid; justify-items: center; gap: 2px; border-radius: 12px; border: 1px solid rgba(127, 233, 255, 0.25); background: rgba(127, 233, 255, 0.07); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.mirror__reel button[aria-pressed="true"] { border-color: var(--light); background: rgba(127, 233, 255, 0.2); }
+.mirror__reel img { width: 50px; height: 62px; object-fit: contain; }
+.mirror button:focus-visible, .mirror a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .mirror__row { flex-wrap: wrap; gap: 14px 48px; }
+  .mirror__frame { order: -1; }
+  .mirror__glass { height: min(56vh, 520px); }
+  .mirror__act { width: 76px; height: 76px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mirror__beam { animation: none; top: 45%; }
+  .mirror__canvas, .mirror__value, .mirror__act { transition: none; }
+}
+.mirror__panel--ask { background: rgba(6, 16, 21, 0.9); }
+.mirror__ai { position: absolute; top: 16px; left: 16px; padding: 4px 10px; border-radius: 999px; background: rgba(6, 18, 23, 0.72); font-size: 12px; }
+
+/* ---- The Indian edit ---- */
+.looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-16); }
+.look { position: relative; display: block; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-subtle); color: #fff; text-decoration: none; }
+.look img { display: block; width: 100%; height: auto; transition: transform 0.5s ease; }
+a.look:hover img { transform: scale(1.03); }
+.look__text { position: absolute; inset: auto 0 0; display: grid; gap: 2px; padding: 56px 16px 14px; font-size: 14px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); }
+.look__text strong { font-size: 16px; font-weight: 600; }
+.looks__intro { display: grid; align-content: center; justify-items: start; gap: 12px; padding: var(--space-24); border-radius: var(--radius-lg); background: var(--bg-subtle); }
+.looks__intro p { margin: 0; }
+.looks__note { font-size: 13px; }
+@media (max-width: 899px) { .looks { grid-template-columns: repeat(2, 1fr); } .looks__intro, .look:last-child { grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { .look img { transition: none; } a.look:hover img { transform: none; } }

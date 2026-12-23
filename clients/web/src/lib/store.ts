@@ -65,11 +65,34 @@ export function slotPositions(bay: Bay, count: number): Vec2[] {
   });
 }
 
+/** How far back a shopper stands to take in a whole bay: on a wide screen, and on a tall narrow one. */
+export const VIEW_DISTANCE = { wide: 3.7, narrow: 5.2 };
+
 /** Where the camera stands to take in a whole bay, and the yaw that faces it. */
-export function viewpoint(bay: Bay): { x: number; z: number; yaw: number } {
+export function viewpoint(bay: Bay, distance = VIEW_DISTANCE.wide): { x: number; z: number; yaw: number } {
   const { centre, normal } = BAY_LAYOUT[bay];
-  const p = clampToWalkable({ x: centre.x + normal.x * 5.2, z: centre.z + normal.z * 5.2 });
+  const p = clampToWalkable({ x: centre.x + normal.x * distance, z: centre.z + normal.z * distance });
   return { ...p, yaw: Math.atan2(-(centre.x - p.x), -(centre.z - p.z)) };
+}
+
+/**
+ * Where to stand, and how to look, for a close-up of one display. `low` and `high` are the heights to fit;
+ * `aside` moves the product that share of half the screen to the left, to clear a panel on the right.
+ */
+export function closeUp(bay: Bay, at: Vec2, frame: { low: number; high: number }, aspect: number, aside: number) {
+  const { normal } = BAY_LAYOUT[bay];
+  const p = clampToWalkable({ x: at.x + normal.x * 2.1, z: at.z + normal.z * 2.1 });
+  const dx = at.x - p.x, dz = at.z - p.z;
+  const dist = Math.hypot(dx, dz);
+  const middle = (frame.low + frame.high) / 2;
+  const half = ((frame.high - frame.low) / 2) * 1.4; // room for the headline above and the controls below
+  const tan = half / dist;
+  return {
+    ...p,
+    yaw: Math.atan2(-dx, -dz) - Math.atan(aside * tan * aspect),
+    pitch: -Math.atan((EYE_HEIGHT - middle) / dist),
+    fov: (2 * Math.atan(tan) * 180) / Math.PI,
+  };
 }
 
 export const ENTRANCE = { x: 0, z: 8.6, yaw: 0 };
@@ -210,13 +233,14 @@ const GARMENT_BOTTOM = 0.95;
 
 /**
  * Maps photo pixels onto a portrait stage so the head (from headTop) and the whole garment fit, centred,
- * with room for a floor below: stage = offset + photo × scale.
+ * with room for a floor below: stage = offset + photo × scale. `feetY` is where the figure stands, when that is known
+ * (else the hem); `share` is how much of the stage's height the figure takes.
  */
-export function lookShowLayout(headTop: number, garment: Placement, stage: { width: number; height: number }) {
+export function lookShowLayout(headTop: number, garment: Placement, stage: { width: number; height: number }, feetY?: number, share = 0.8) {
   const top = Math.min(headTop, garment.cy - garment.anchorY);
-  const bottom = garment.cy - garment.anchorY + garment.h * GARMENT_BOTTOM;
+  const bottom = feetY ?? garment.cy - garment.anchorY + garment.h * GARMENT_BOTTOM;
   const contentW = garment.w * 0.8;
-  const scale = Math.min((stage.height * 0.8) / (bottom - top), (stage.width * 0.92) / contentW);
+  const scale = Math.min((stage.height * share) / (bottom - top), (stage.width * 0.92) / contentW);
   return {
     scale,
     x: stage.width / 2 - garment.cx * scale,

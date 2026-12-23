@@ -5,20 +5,23 @@
 // double-click), looking (drag, cursor drift), hovering and picking. React mounts it (StoreExperience) and gets
 // events back; positions, geometry and lighting come from lib/store and lib/storeMood so they are tested without WebGL.
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { apiAssetUrl } from "@/lib/api/client";
 import type { Product } from "@/lib/catalog";
 import {
-  BAY_LAYOUT, BAYS, ENTRANCE, EYE_HEIGHT, ROOM,
-  bayInView, clampToWalkable, facing, slotPositions, viewpoint,
+  BAY_LAYOUT, BAYS, ENTRANCE, EYE_HEIGHT, ROOM, VIEW_DISTANCE,
+  bayInView, clampToWalkable, closeUp, facing, imageForColour, slotPositions, viewpoint, FIGURES,
   type Bay,
 } from "@/lib/store";
 import { DAY_SECONDS, dialOf, moodAt, timeAt, tourStops, type Mood, type TimeOfDay, type TourStop } from "@/lib/storeMood";
-import { BRASS, buildDisplay, photoTexture, type ClothClock } from "./displays";
+import { BRASS, buildDisplay, hangingGarment, loadPhoto, putOnDisplay, shelfShoes, type ClothClock } from "./displays";
+import { alcove, edgeShade, folded, foldedStack, hang, lightTrack, plants, rail, scanned, shadeTexture, shelf, type FittingMaterials } from "./fittings";
 import { StoreAudio } from "./storeAudio";
 
 export type StoreItem = { product: Product; bay: Bay; imageUrl?: string };
@@ -28,16 +31,18 @@ export type StoreEvents = {
   onHover: (item: StoreItem | null) => void;
   onSelect: (item: StoreItem) => void;
   onBay: (bay: Bay | null) => void;
+  /** The smart mirror was clicked. */
+  onMirror: () => void;
   onReady: () => void;
   onTime?: (time: TimeOfDay) => void;
   onTour?: (active: boolean) => void;
 };
 
 const BAY_STYLE: Record<Bay, { wall: string; sign: string }> = {
-  Women: { wall: "#B88E89", sign: "WOMEN" },
+  Women: { wall: "#A98580", sign: "WOMEN" },
   Men: { wall: "#33424F", sign: "MEN" },
   Kids: { wall: "#93AE95", sign: "KIDS" },
-  Footwear: { wall: "#A9704F", sign: "FOOTWEAR" },
+  Footwear: { wall: "#96694F", sign: "FOOTWEAR" },
 };
 
 type Pose = { x: number; z: number; yaw: number; pitch: number };
@@ -49,6 +54,10 @@ export class StoreScene {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pickables: THREE.Object3D[] = [];
   private readonly floor: THREE.Mesh;
+  private readonly mirror = new THREE.Group();
+  private mirrorGlass!: Reflector;
+  private mirrorStill!: THREE.Mesh;
+  private scanLine!: THREE.Mesh;
   private readonly disposables = new Set<{ dispose: () => void }>();
   private readonly cleanups: (() => void)[] = [];
   private readonly keys = new Set<string>();
@@ -65,6 +74,7 @@ export class StoreScene {
   private readonly beams: THREE.MeshBasicMaterial[] = [];
   private dust!: THREE.Points;
   private sprite!: THREE.Texture;
+  private shadowSprite?: THREE.Texture;
   private sparkles: { points: THREE.Points; velocity: Float32Array; age: number } | null = null;
 
   private pose: Pose = { x: ENTRANCE.x, z: 10.4, yaw: ENTRANCE.yaw, pitch: -0.02 };
@@ -74,24 +84,36 @@ export class StoreScene {
   private drag: { x: number; y: number; moved: boolean } | null = null;
   private pointer = new THREE.Vector2(2, 2);
   private hovered: StoreItem | null = null;
+  private hoveredObject: THREE.Object3D | null = null;
   private hoverAnchor = new THREE.Vector3();
   private bay: Bay | null = null;
   private lastBayCheck = 0;
+  private lastHover = 0;
+  private frame = 0;
+  /** Average frame time (ms), which sets how many pixels are drawn. */
+  private pace = 16;
+  private pixels = 1;
   private raf = 0;
   private last = performance.now();
   private visible = true;
   private readyFired = false;
 
-  private dial = dialOf("golden");
+  private dial = dialOf("noon");
   private dialTarget: number | null = null;
   private autoTime = false;
-  private time: TimeOfDay = "golden";
+  private time: TimeOfDay = "noon";
   private motion: boolean;
   private turn = 0; // 0..1, how far the turntables are running
   private tour: { stops: TourStop[]; index: number; dwell: number } | null = null;
   private audio: StoreAudio | null = null;
   private composer: EffectComposer | null = null;
-  private quality: Quality = "standard";
+  private roomEnv: THREE.WebGLRenderTarget | null = null;
+  private baseFov = 58;
+  /** Set while looking at one product up close; the lens narrows to its fov. */
+  private closeUpFov: number | null = null;
+  private disposed = false;
+  private fit!: FittingMaterials;
+  private readonly maxAnisotropy: number;
 
   constructor(
     private readonly container: HTMLElement,
@@ -104,10 +126,12 @@ export class StoreScene {
     this.motion = !reducedMotion;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false; // see the frame loop
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping; // keeps product colours true
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
     this.renderer.domElement.className = "store3d__canvas";
     container.prepend(this.renderer.domElement);
 
@@ -126,6 +150,7 @@ export class StoreScene {
     for (const bay of BAYS) this.buildBay(bay, items[bay]);
     this.buildDust();
     this.applyMood(moodAt(this.dial));
+    this.captureReflections();
     if (reducedMotion) Object.assign(this.pose, this.target);
 
     this.bindInput();
@@ -136,7 +161,27 @@ export class StoreScene {
   /** Walk to a bay's viewpoint, or back to the entrance. */
   goTo(where: Bay | "entrance") {
     this.stopTour();
+    this.closeUpFov = null;
     this.walkTo(where);
+  }
+
+  /** Step up to one product's display, or (null) back to its bay. */
+  focusOn(productId: string | null) {
+    if (productId === null) {
+      if (this.closeUpFov === null) return;
+      this.closeUpFov = null;
+      if (this.bay) this.walkTo(this.bay);
+      return;
+    }
+    const group = this.pickables.find((g) => (g.userData.item as StoreItem).product.id === productId);
+    if (!group) return;
+    this.stopTour();
+    const wide = this.container.clientWidth > 760;
+    const { bay } = group.userData.item as StoreItem;
+    const v = closeUp(bay, group.position, group.userData.frame as { low: number; high: number }, this.camera.aspect, wide ? 0.2 : 0);
+    this.closeUpFov = v.fov;
+    this.target = { x: v.x, z: v.z, yaw: v.yaw, pitch: v.pitch };
+    if (this.reducedMotion) Object.assign(this.pose, this.target);
   }
 
   /** Set the time of day (the light glides there), or let the day run on its own. */
@@ -156,11 +201,9 @@ export class StoreScene {
     this.motion = on;
   }
 
-  /** "high": bloom, SMAA, sharper shadows and pixels; "standard": a plain render for slower devices. */
+  /** "high": multisampled HDR with a trace of bloom, sharper shadows and pixels; "standard": a plain render for slower devices. */
   setQuality(q: Quality) {
-    this.quality = q;
     const high = q === "high";
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1.5));
     for (const s of this.spots) {
       const size = high ? 2048 : 1024;
       if (s.shadow.mapSize.x !== size) {
@@ -169,16 +212,18 @@ export class StoreScene {
         s.shadow.map = null;
       }
     }
+    this.mirrorGlass.visible = high;
+    this.mirrorStill.visible = !high;
     this.composer?.dispose();
     this.composer = null;
     if (high) {
-      const c = new EffectComposer(this.renderer);
+      const c = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       c.addPass(new RenderPass(this.scene, this.camera));
-      c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.45, 0.95));
-      c.addPass(new SMAAPass());
+      c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.07, 0.35, 1));
       c.addPass(new OutputPass());
       this.composer = c;
     }
+    this.applyPixels();
     this.resize();
   }
 
@@ -195,6 +240,7 @@ export class StoreScene {
 
   /** Walk round every bay, pausing at each; any walking or looking by the shopper ends it. */
   startTour() {
+    this.closeUpFov = null;
     this.tour = { stops: tourStops(), index: 0, dwell: 0 };
     this.walkTo(this.tour.stops[0].at);
     this.events.onTour?.(true);
@@ -217,6 +263,8 @@ export class StoreScene {
   }
 
   dispose() {
+    this.disposed = true;
+    this.roomEnv?.dispose();
     cancelAnimationFrame(this.raf);
     for (const c of this.cleanups) c();
     if (this.audio) void this.audio.dispose();
@@ -236,7 +284,7 @@ export class StoreScene {
   }
 
   private walkTo(where: Bay | "entrance") {
-    const v = where === "entrance" ? ENTRANCE : viewpoint(where);
+    const v = where === "entrance" ? ENTRANCE : viewpoint(where, this.camera.aspect < 1 ? VIEW_DISTANCE.narrow : VIEW_DISTANCE.wide);
     this.target = { x: v.x, z: v.z, yaw: v.yaw, pitch: where === "entrance" ? -0.06 : -0.1 };
     if (this.reducedMotion) Object.assign(this.pose, this.target);
   }
@@ -271,19 +319,27 @@ export class StoreScene {
   private buildRoom(): THREE.Mesh {
     const { halfWidth: W, halfDepth: D, height: H } = ROOM;
 
+    const alive = () => !this.disposed;
+    const anisotropy = this.maxAnisotropy;
     // Oiled oak under a satin lacquer: the clearcoat picks up the room's lights.
-    const wood = canvasTexture(1024, 1024, drawWood);
-    wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
-    wood.repeat.set(9, 9);
-    wood.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const floorMat = new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.55, clearcoat: 0.45, clearcoatRoughness: 0.18 });
+    const floorMat = new THREE.MeshPhysicalMaterial({ color: "#8A6A4A", roughness: 0.6, clearcoat: 0.35, clearcoatRoughness: 0.25 });
+    const plaster = this.std("#D9CFC2", { roughness: 0.95 });
+    const velvet = new THREE.MeshPhysicalMaterial({ color: "#6E2D3B", roughness: 0.9, sheen: 1, sheenColor: new THREE.Color("#C27A8A"), sheenRoughness: 0.4 });
+    void Promise.all([
+      scanned(this.textureLoader, floorMat, "floor", { repeat: [10, 10], relief: 0.8, anisotropy, alive }),
+      scanned(this.textureLoader, plaster, "wall", { repeat: [8, 1.7], relief: 0.9, colour: false, anisotropy, alive }),
+      scanned(this.textureLoader, velvet, "velvet", { repeat: [3, 1], relief: 0.7, colour: false, anisotropy, alive }),
+    ]).then(() => { if (alive()) this.captureReflections(); });
+    const timber = this.std("#7A5B40", { roughness: 0.55 });
+    void scanned(this.textureLoader, timber, "floor", { repeat: [1, 0.3], relief: 0.3, anisotropy, alive });
+    const cloth = this.std("#FFFFFF", { roughness: 0.95, vertexColors: true });
+    this.fit = { metal: this.std("#8E8372", { metalness: 1, roughness: 0.32 }), wood: timber, light: this.glow("#FFE6BF"), cloth };
     const floor = this.add(new THREE.PlaneGeometry(W * 2, D * 2), floorMat, [0, 0, 0]);
     floor.rotation.x = -Math.PI / 2;
 
     const rug = this.add(new THREE.CircleGeometry(3.1, 64), new THREE.MeshPhysicalMaterial({ map: canvasTexture(1024, 1024, drawRug), roughness: 1, sheen: 0.6, sheenColor: new THREE.Color("#E9DCC8") }), [0, 0.006, 2.2]);
     rug.rotation.x = -Math.PI / 2;
 
-    const plaster = this.std("#E8DED1", { roughness: 0.95 });
     const panel = this.std("#D5C6B3", { roughness: 0.7 });
     const brass = this.std(BRASS.color, BRASS);
     const walls: { at: [number, number, number]; rotY: number; len: number }[] = [
@@ -307,7 +363,7 @@ export class StoreScene {
       }
     }
 
-    const ceiling = this.add(new THREE.PlaneGeometry(W * 2, D * 2), this.std("#2B2420", { roughness: 1 }), [0, H, 0]);
+    const ceiling = this.add(new THREE.PlaneGeometry(W * 2, D * 2), this.std("#5A5049", { roughness: 1 }), [0, H, 0]);
     ceiling.rotation.x = Math.PI / 2;
     // Recessed downlights: glowing discs in a grid.
     const downlight = this.glow("#FFE9C7");
@@ -331,18 +387,43 @@ export class StoreScene {
       this.pendants.push(lamp);
     }
 
-    // Centre podium with a sculptural plant, and planters by the door.
-    this.add(new THREE.CylinderGeometry(1.0, 1.08, 0.42, 64), new THREE.MeshPhysicalMaterial({ color: "#E9E3DA", roughness: 0.45, clearcoat: 0.25, clearcoatRoughness: 0.4 }), [0, 0.21, 2.2], { shadow: true });
+    // Centre podium carrying the smart mirror, and planters by the door.
+    this.add(new THREE.CylinderGeometry(1.0, 1.08, 0.42, 64), new THREE.MeshPhysicalMaterial({ color: "#CFC7BC", roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4 }), [0, 0.21, 2.2], { shadow: true });
+    this.contactShadow(0, 0.008, 2.2, 2.9, 2.9);
     this.add(new THREE.TorusGeometry(1.04, 0.018, 8, 96), brass, [0, 0.42, 2.2]).rotation.x = Math.PI / 2;
-    this.plant(0, 0.42, 2.2, 0.85);
-    this.plant(-4.6, 0, 8.8, 1);
-    this.plant(4.6, 0, 8.8, 1);
+    this.buildMirror(0.43, 2.2);
+    const corners: [number, number][] = [[-8.9, -8.9], [8.9, -8.9], [0, -9.1]];
+    for (const [x, z] of corners) this.contactShadow(x, 0.005, z, 1.5, 1.5);
+    plants(this.scene, "plant-large", corners.map(([x, z], i) => ({ at: [x, 0, z], scale: 1.35, turn: i * 1.7 })), alive)
+      .catch(() => { if (alive()) for (const [x, z] of corners) this.plant(x, 0, z, 1); });
+
+    // Shade where the walls meet the floor and the ceiling, and in the corners: light doesn't reach into an edge.
+    const falloff = this.track(shadeTexture());
+    for (const w of walls) {
+      const inward = new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY));
+      const lay = (m: THREE.Mesh, off: number, y: number, rot: THREE.Euler) => {
+        m.position.set(w.at[0] + inward.x * off, y, w.at[2] + inward.z * off);
+        m.rotation.copy(rot);
+        this.scene.add(m);
+      };
+      lay(edgeShade(falloff, w.len, 1.1, 0.6), 0.07, 0.003, new THREE.Euler(-Math.PI / 2, 0, w.rotY + Math.PI, "XYZ"));
+      lay(edgeShade(falloff, w.len, 0.9, 0.55), 0.01, H - 0.02, new THREE.Euler(0, w.rotY, Math.PI, "YXZ"));
+      lay(edgeShade(falloff, w.len, 1.6, 0.6), 0, H - 0.012, new THREE.Euler(Math.PI / 2, 0, -w.rotY, "XYZ"));
+      for (const end of [-1, 1]) {
+        const m = edgeShade(falloff, H, 1.0, 0.45);
+        m.position.set(w.at[0] + inward.x * 0.012 + Math.cos(w.rotY) * (w.len / 2) * end, H / 2, w.at[2] + inward.z * 0.012 - Math.sin(w.rotY) * (w.len / 2) * end);
+        m.rotation.set(0, w.rotY, (end * Math.PI) / 2, "YXZ");
+        this.scene.add(m);
+      }
+    }
 
     // Velvet ottomans in the shoe gallery and a bench in the kids' corner.
-    const velvet = new THREE.MeshPhysicalMaterial({ color: "#6E2D3B", roughness: 0.9, sheen: 1, sheenColor: new THREE.Color("#C27A8A"), sheenRoughness: 0.4 });
-    this.add(new THREE.CylinderGeometry(0.42, 0.42, 0.44, 40), velvet, [1.0, 0.22, -5.6], { shadow: true });
-    this.add(new THREE.CylinderGeometry(0.42, 0.42, 0.44, 40), velvet, [7.0, 0.22, -5.6], { shadow: true });
-    this.add(new THREE.BoxGeometry(1.8, 0.4, 0.5), this.std("#B98B5E", { roughness: 0.6 }), [-4, 0.2, -4.6], { shadow: true });
+    this.add(cushion(0.42, 0.44), velvet, [1.0, 0.22, -5.6], { shadow: true });
+    this.add(cushion(0.42, 0.44), velvet, [7.0, 0.22, -5.6], { shadow: true });
+    this.add(new THREE.BoxGeometry(1.8, 0.4, 0.5), timber, [-4, 0.2, -4.6], { shadow: true });
+    this.contactShadow(1.0, 0.004, -5.6, 1.25, 1.25);
+    this.contactShadow(7.0, 0.004, -5.6, 1.25, 1.25);
+    this.contactShadow(-4, 0.004, -4.6, 2.3, 0.95);
 
     return floor;
   }
@@ -402,29 +483,109 @@ export class StoreScene {
 
     // Sunbeams: tall, faint, additive slabs slanting down from the back clerestory.
     for (const x of [-6.5, -2.2, 2.2, 6.5]) {
-      const mat = new THREE.MeshBasicMaterial({ color: "#FFE2B0", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const mat = new THREE.MeshBasicMaterial({ map: (this.shadowSprite ??= this.track(spriteTexture())), color: "#FFE2B0", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
       this.beams.push(mat);
-      const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 5.2), mat);
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 6), mat);
       beam.position.set(x, 2.2, -D + 1.9);
       beam.rotation.set(-0.62, 0, 0);
       this.scene.add(beam);
     }
   }
 
+  /** The smart mirror: real glass in a slim dark frame, edged with light, facing the door. */
+  private buildMirror(y: number, z: number) {
+    const w = 1.0, h = 2.0;
+    const g = this.mirror;
+    g.position.set(0, y, z);
+    const put = (geo: THREE.BufferGeometry, mat: THREE.Material, at: [number, number, number], shadow = false) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(...at);
+      m.castShadow = shadow;
+      g.add(m);
+      return m;
+    };
+    const metal = this.std("#1B1D20", { metalness: 0.9, roughness: 0.35 });
+    const light = new THREE.MeshBasicMaterial({ color: "#7FE9FF" });
+    put(new RoundedBoxGeometry(w + 0.12, h + 0.12, 0.05, 4, 0.02), metal, [0, h / 2 + 0.06, 0], true);
+    put(new RoundedBoxGeometry(w + 0.3, 0.03, 0.42, 3, 0.012), metal, [0, 0.015, 0], true);
+    for (const x of [-1, 1]) put(new THREE.BoxGeometry(0.012, h + 0.024, 0.008), light, [(x * (w + 0.012)) / 2, h / 2 + 0.06, 0.028]);
+    for (const top of [0, 1]) put(new THREE.BoxGeometry(w, 0.012, 0.008), light, [0, 0.054 + top * (h + 0.012), 0.028]);
+    // HD reflects the room live; the lighter render shows a polished surface with the captured room in it.
+    const face = new THREE.PlaneGeometry(w, h);
+    this.mirrorGlass = new Reflector(face, { textureWidth: 512, textureHeight: 1024, multisample: 2, color: "#A9B4B8" });
+    this.mirrorGlass.position.set(0, h / 2 + 0.06, 0.027);
+    this.mirrorStill = put(face, new THREE.MeshStandardMaterial({ color: "#C4CDD1", metalness: 1, roughness: 0.04 }), [0, h / 2 + 0.06, 0.027]);
+    // The room behind the shopper hardly moves: refresh its reflection every fourth frame.
+    const reflect = this.mirrorGlass.onBeforeRender.bind(this.mirrorGlass);
+    this.mirrorGlass.onBeforeRender = (...args) => { if (this.frame % 4 === 0) reflect(...args); };
+    g.add(this.mirrorGlass);
+    this.track({ dispose: () => this.mirrorGlass.dispose() });
+    const label = canvasTexture(1024, 512, drawMirrorLabel);
+    put(new THREE.PlaneGeometry(0.98, 0.49), new THREE.MeshBasicMaterial({ map: label, transparent: true, depthWrite: false }), [0, 1.15, 0.03]);
+    this.scanLine = put(new THREE.PlaneGeometry(w, 0.09), new THREE.MeshBasicMaterial({ map: canvasTexture(8, 64, drawBeam), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }), [0, 1, 0.031]);
+    this.scene.add(g);
+  }
+
+  /** A potted palm: arching stems, each with pairs of folded, tapering leaflets. */
   private plant(x: number, y: number, z: number, scale: number) {
-    const pot = this.add(new THREE.CylinderGeometry(0.28 * scale, 0.22 * scale, 0.5 * scale, 32), this.std("#3A302B", { roughness: 0.4 }), [x, y + 0.25 * scale, z], { shadow: true });
-    pot.castShadow = true;
-    const leaf = this.std("#3F6B45", { roughness: 0.7 });
-    const leafDark = this.std("#2F5236", { roughness: 0.7 });
+    const pot = new THREE.LatheGeometry([[0.001, 0], [0.19, 0], [0.2, 0.01], [0.26, 0.42], [0.275, 0.45], [0.265, 0.46], [0.245, 0.45], [0.24, 0.41], [0.001, 0.41]].map(([r, h]) => new THREE.Vector2(r * scale, h * scale)), 48);
+    this.add(pot, this.std("#4A403A", { roughness: 0.6 }), [x, y, z], { shadow: true });
+    if (y === 0) this.contactShadow(x, 0.004, z, 1.1 * scale, 1.1 * scale);
     const rnd = mulberry(Math.round((x + 11) * 100 + z));
-    for (let i = 0; i < 14; i++) {
-      const a = rnd() * Math.PI * 2, r = rnd() * 0.32 * scale, h = y + (0.6 + rnd() * 0.9) * scale;
-      const s = (0.16 + rnd() * 0.14) * scale;
-      // Leaves: flattened, tilted ellipsoids fanning out of the pot.
-      const m = this.add(new THREE.SphereGeometry(s, 16, 10), i % 2 ? leaf : leafDark, [x + Math.cos(a) * r, h, z + Math.sin(a) * r], { shadow: true });
-      m.scale.set(0.55, 1.5, 0.18);
-      m.rotation.set((rnd() - 0.5) * 0.9, a, Math.cos(a) * 0.7);
+    const pos: number[] = [], col: number[] = [];
+    const light = new THREE.Color("#5E8A4E"), dark = new THREE.Color("#2C4F30"), shade = new THREE.Color();
+    const up = new THREE.Vector3(0, 1, 0);
+    const tri = (...pts: THREE.Vector3[]) => { for (const p of pts) { pos.push(p.x, p.y, p.z); col.push(shade.r, shade.g, shade.b); } };
+    for (let i = 0; i < 15; i++) {
+      const a = (i / 15) * Math.PI * 2 + rnd() * 0.4;
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), across = new THREE.Vector3(-out.z, 0, out.x);
+      const reach = (0.35 + rnd() * 0.35) * scale, rise = (0.75 + rnd() * 0.55) * scale;
+      const stem = (t: number) => out.clone().multiplyScalar(0.05 * scale + reach * t * t).addScaledVector(up, 0.4 * scale + rise * (t - 0.32 * t * t * t));
+      shade.copy(dark);
+      for (let k = 0; k < 10; k++) { // the stem, a thin ribbon
+        const p = stem(k / 10), q = stem((k + 1) / 10), w = across.clone().multiplyScalar(0.005 * scale);
+        tri(p.clone().sub(w), p.clone().add(w), q.clone().add(w), p.clone().sub(w), q.clone().add(w), q.clone().sub(w));
+      }
+      for (let k = 0; k < 13; k++) {
+        const t = 0.32 + (k / 13) * 0.68, root = stem(t);
+        const along = stem(Math.min(1, t + 0.03)).sub(stem(t - 0.03)).normalize();
+        const len = (0.3 * Math.sin(Math.PI * (0.18 + 0.72 * (k / 13))) + 0.05) * scale;
+        for (const side of [-1, 1]) {
+          const dir = across.clone().multiplyScalar(side).addScaledVector(along, 0.75).normalize();
+          const at = (d: number, w: number, lift: number) => root.clone().addScaledVector(dir, len * d).addScaledVector(along, w).addScaledVector(up, lift - len * 0.45 * d * d);
+          const w = 0.016 * scale;
+          shade.copy(dark).lerp(light, 0.25 + rnd() * 0.75);
+          tri(at(0, 0, 0), at(0.4, w, w * 0.6), at(0.4, 0, 0), at(0, 0, 0), at(0.4, 0, 0), at(0.4, -w, w * 0.6));
+          tri(at(0.4, w, w * 0.6), at(1, 0, 0), at(0.4, 0, 0), at(0.4, 0, 0), at(1, 0, 0), at(0.4, -w, w * 0.6));
+        }
+      }
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    this.add(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), [x, y, z], { shadow: true });
+  }
+
+  /** The soft darkening where something meets the floor: what stops it looking like it floats. */
+  private contactShadow(x: number, y: number, z: number, width: number, depth: number, parent: THREE.Object3D = this.scene) {
+    this.shadowSprite ??= this.track(spriteTexture());
+    const mat = new THREE.MeshBasicMaterial({ map: this.shadowSprite, color: "#120B07", transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mat);
+    m.position.set(x, y, z);
+    m.rotation.x = -Math.PI / 2;
+    m.raycast = () => {};
+    parent.add(m);
+  }
+
+  /** Reflections of this room, not a generic one: brass, lacquer and polish pick up its own walls and lights. */
+  private captureReflections() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const next = pmrem.fromScene(this.scene, 0.02, 0.1, 40, { position: new THREE.Vector3(0, 1.8, -1) });
+    pmrem.dispose();
+    this.scene.environment = next.texture;
+    this.roomEnv?.dispose();
+    this.roomEnv = next;
   }
 
   private buildLights() {
@@ -444,6 +605,12 @@ export class StoreScene {
       spot.shadow.bias = -0.0004;
       spot.shadow.normalBias = 0.02;
       this.scene.add(spot, spot.target);
+      // The track those beams come from.
+      const along = new THREE.Vector3(-normal.z, 0, normal.x), y = ROOM.height - 0.02;
+      const mid = new THREE.Vector3(centre.x + normal.x * 2.4, y, centre.z + normal.z * 2.4);
+      const reach = bay === "Women" || bay === "Men" ? 3.2 : 2.6;
+      const from = mid.clone().addScaledVector(along, -reach), to = mid.clone().addScaledVector(along, reach);
+      lightTrack(this.scene, from, to, 5, (i) => from.clone().lerp(to, (i + 0.5) / 5).addScaledVector(new THREE.Vector3(normal.x, 0, normal.z), -2.4).setY(1.2), this.std("#1D1B1A", { metalness: 0.5, roughness: 0.5 }), this.glows[0]);
       this.spots.push(spot);
     }
   }
@@ -471,7 +638,7 @@ export class StoreScene {
       c.needsUpdate = true;
     }
     for (const b of this.beams) { b.color.set(m.sun); b.opacity = Math.max(0, m.sunIntensity - 0.3) * 0.06; }
-    if (this.dust) (this.dust.material as THREE.PointsMaterial).opacity = 0.25 + m.sunIntensity * 0.25;
+    if (this.dust) (this.dust.material as THREE.PointsMaterial).opacity = 0.12 + m.sunIntensity * 0.15;
   }
 
   // ---------------------------------------------------------------- bays
@@ -479,18 +646,20 @@ export class StoreScene {
   private buildBay(bay: Bay, items: StoreItem[]) {
     const { centre, normal } = BAY_LAYOUT[bay];
     const rotY = facing(bay);
-    const along = new THREE.Vector3(-normal.z, 0, normal.x);
     const back = new THREE.Vector3(centre.x, 0, centre.z).addScaledVector(new THREE.Vector3(normal.x, 0, normal.z), -1.25);
     const width = bay === "Women" || bay === "Men" ? 8.6 : 6.4;
 
-    // Coloured backdrop with a lit cove above and the bay's name in brass letters.
-    this.add(new THREE.BoxGeometry(width, 3.3, 0.12), this.std(BAY_STYLE[bay].wall, { roughness: 0.9 }), [back.x, 1.75, back.z], { rotY });
-    const cove = back.clone().addScaledVector(new THREE.Vector3(normal.x, 0, normal.z), 0.1);
-    this.add(new THREE.BoxGeometry(width, 0.05, 0.05), this.glow("#FFE6BF"), [cove.x, 3.38, cove.z], { rotY });
-    for (const side of [-1, 1]) {
-      const p = cove.clone().addScaledVector(along, (side * width) / 2);
-      this.add(new THREE.BoxGeometry(0.08, 3.3, 0.08), this.std(BRASS.color, BRASS), [p.x, 1.75, p.z], { rotY });
-    }
+    // A lit alcove in the bay's colour, with stock on the walls behind the displays and the bay's name in brass.
+    const wall = this.std(BAY_STYLE[bay].wall, { roughness: 0.95 });
+    void scanned(this.textureLoader, wall, "wall", { repeat: [4, 1.5], relief: 0.8, colour: false, anisotropy: this.maxAnisotropy, alive: () => !this.disposed });
+    const set = new THREE.Group();
+    set.position.set(back.x, 0, back.z);
+    set.rotation.y = rotY;
+    this.scene.add(set);
+    this.add(new THREE.BoxGeometry(width, 3.4, 0.12), wall, [back.x, 1.7, back.z], { rotY });
+    alcove(set, width, 3.4, 0.62, wall, this.fit);
+    this.stock(bay, items, set, width);
+    const cove = back.clone().addScaledVector(new THREE.Vector3(normal.x, 0, normal.z), 0.08);
     const signTex = canvasTexture(1024, 192, (ctx, w, h) => drawSign(ctx, w, h, BAY_STYLE[bay].sign));
     const sign = this.add(new THREE.PlaneGeometry(3.2, 0.6), new THREE.MeshStandardMaterial({ map: signTex, transparent: true, metalness: 0.6, roughness: 0.35 }), [cove.x, 2.98, cove.z], { rotY });
     sign.receiveShadow = false;
@@ -502,8 +671,17 @@ export class StoreScene {
       return;
     }
     items.forEach((item, i) => {
-      const map = item.imageUrl ? photoTexture(this.textureLoader, item.imageUrl) : undefined;
-      const group = buildDisplay(bay, map, { clock: this.clock, index: i });
+      const group = buildDisplay(bay, i);
+      if (item.imageUrl) {
+        loadPhoto(this.textureLoader, item.imageUrl).then((map) => {
+          if (this.disposed) map.dispose();
+          else putOnDisplay(group, bay, map, { clock: this.clock, phase: i * 1.7 });
+        }, () => { /* no photo: the bare display stands, as it does for a product without one */ });
+      }
+      const foot = group.userData.footprint as { y: number; width: number; depth: number };
+      this.contactShadow(0, foot.y, 0, foot.width, foot.depth, group);
+      const under = group.userData.shoeShadow as typeof foot | undefined;
+      if (under) this.contactShadow(0, under.y, 0, under.width, under.depth, group);
       group.position.set(slots[i].x, 0, slots[i].z);
       group.rotation.y = rotY;
       group.userData.item = item;
@@ -513,10 +691,79 @@ export class StoreScene {
     });
   }
 
+  /** Fills a bay's walls with its products in their other colours: rails, folded knits, or a wall of shoes. */
+  private stock(bay: Bay, items: StoreItem[], set: THREE.Group, width: number) {
+    if (!items.length) return;
+    const rnd = mulberry(BAYS.indexOf(bay) * 97 + 5);
+    const urls = items.flatMap((item) => item.product.colours.map((c) => ({ item, url: imageForColour(item.product, c.name) })))
+      .filter((v): v is { item: StoreItem; url: string } => !!v.url);
+    const colours = items.flatMap((i) => i.product.colours.map((c) => c.hex));
+    const photos = urls.map(({ item, url }) => ({ item, map: loadPhoto(this.textureLoader, apiAssetUrl(url)) }));
+    for (const p of photos) p.map.catch(() => undefined);
+    /** Puts variant n somewhere once its photo is in; clicking it opens the product, like the display itself. */
+    const place = (n: number, put: (map: THREE.Texture) => THREE.Object3D | null) => {
+      const { item, map } = photos[n % photos.length];
+      map.then((t) => {
+        if (this.disposed) return t.dispose();
+        const o = put(t);
+        if (!o) return;
+        o.userData.item = item;
+        o.userData.anchor = new THREE.Vector3(0, 0.1, 0);
+        this.pickables.push(o);
+      }, () => undefined);
+    };
+
+    if (bay === "Footwear") {
+      const span = width - 0.7, per = 7;
+      [1.28, 1.72, 2.16].forEach((y, row) => {
+        shelf(set, 0, y, span, 0.3, this.fit);
+        for (let i = 0; i < per; i++) {
+          const x = (i - (per - 1) / 2) * (span / per);
+          place(row * 4 + i, (map) => {
+            const shoes = shelfShoes(map);
+            if (!shoes) return null;
+            const g = new THREE.Group();
+            g.position.set(x, y + 0.021, 0.23);
+            g.rotation.y = 0.12;
+            g.add(shoes);
+            set.add(g);
+            return g;
+          });
+        }
+      });
+      return;
+    }
+
+    const small = bay === "Kids", hangY = small ? 1.5 : 2.02, shelfY = small ? 1.86 : 2.36;
+    const shoulders = FIGURES[bay].shoulder, side = width / 2 - (small ? 0.72 : 0.95), length = small ? 1.1 : 1.5;
+    let n = 0;
+    for (const s of [-1, 1]) {
+      rail(set, s * side, hangY, 0.34, length, this.fit);
+      const count = small ? 4 : 5;
+      for (let i = 0; i < count; i++) {
+        const x = s * side + (i - (count - 1) / 2) * ((length - 0.42) / (count - 1)), yaw = s * -0.95 + (rnd() - 0.5) * 0.12;
+        place(n++, (map) => {
+          const garment = hangingGarment(map, bay);
+          return garment && hang(set, garment, shoulders, [x, hangY - 0.012, 0.34], yaw, this.fit);
+        });
+      }
+    }
+    // Between the rails, a long shelf of folded pieces with a plant at each end.
+    const run = (side - length / 2) * 2 - 0.3;
+    shelf(set, 0, shelfY, run, 0.32, this.fit);
+    const stacks = Math.floor(run / 0.42) - 1;
+    const pieces: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < stacks; i++) {
+      pieces.push(...foldedStack((i - (stacks - 1) / 2) * 0.42, shelfY + 0.02, 0.22, [colours[i % colours.length], colours[(i + 2) % colours.length]], 3 + Math.floor(rnd() * 4), rnd));
+    }
+    folded(set, pieces, this.fit.cloth);
+    plants(set, "plant-small", [-1, 1].map((e) => ({ at: [e * (run / 2 - 0.13), shelfY + 0.02, 0.22] as [number, number, number], scale: 1.15, turn: e })), () => !this.disposed).catch(() => undefined);
+  }
+
   // ---------------------------------------------------------------- air: dust and sparkles
 
   private buildDust() {
-    const n = 700;
+    const n = 160;
     const pos = new Float32Array(n * 3);
     const rnd = mulberry(42);
     for (let i = 0; i < n; i++) {
@@ -528,7 +775,7 @@ export class StoreScene {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     this.sprite = this.track(spriteTexture());
     this.dust = new THREE.Points(geo, new THREE.PointsMaterial({
-      size: 0.035, map: this.sprite, transparent: true, opacity: 0.4, depthWrite: false,
+      size: 0.02, map: this.sprite, transparent: true, opacity: 0.4, depthWrite: false,
       blending: THREE.AdditiveBlending, color: "#FFE9C8", sizeAttenuation: true,
     }));
     this.scene.add(this.dust);
@@ -598,6 +845,7 @@ export class StoreScene {
       if (!click) return;
       const item = this.pick(e);
       if (item) this.events.onSelect(item);
+      else if (this.overMirror()) this.events.onMirror();
     });
     on(el, "pointerleave", () => {
       this.pointer.set(2, 2);
@@ -609,6 +857,7 @@ export class StoreScene {
       const hit = this.raycaster.intersectObject(this.floor)[0];
       if (!hit) return;
       this.stopTour();
+      this.closeUpFov = null;
       const p = clampToWalkable({ x: hit.point.x, z: hit.point.z });
       Object.assign(this.target, p);
     });
@@ -643,9 +892,19 @@ export class StoreScene {
       if (!opaqueAt(hit)) continue;
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData.item) o = o.parent;
-      if (o) return o.userData.item as StoreItem;
+      if (o) {
+        this.hoveredObject = o;
+        return o.userData.item as StoreItem;
+      }
     }
     return null;
+  }
+
+  /** Whether the pointer (set by the last pick) is on the smart mirror. */
+  private overMirror(): boolean {
+    if (Math.abs(this.pointer.x) > 1 || Math.abs(this.pointer.y) > 1) return false;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    return this.raycaster.intersectObject(this.mirror, true).length > 0;
   }
 
   private resize() {
@@ -655,7 +914,8 @@ export class StoreScene {
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 1 ? 72 : 58;
+    this.baseFov = w / h < 1 ? 72 : 58;
+    this.camera.fov = this.closeUpFov ?? this.baseFov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -683,11 +943,22 @@ export class StoreScene {
     this.drift.pitch += (this.driftTarget.pitch - this.drift.pitch) * kd;
 
     const bob = this.reducedMotion ? 0 : Math.min(Math.hypot(this.target.x - this.pose.x, this.target.z - this.pose.z), 1) * Math.sin(now / 160) * 0.015;
+    const fov = this.closeUpFov ?? this.baseFov;
+    if (Math.abs(this.camera.fov - fov) > 0.02) {
+      this.camera.fov += (fov - this.camera.fov) * k;
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.set(this.pose.x, EYE_HEIGHT + bob, this.pose.z);
     this.camera.rotation.set(this.pose.pitch + this.drift.pitch, this.pose.yaw + this.drift.yaw, 0, "YXZ");
     this.audio?.update(this.pose.x, this.pose.z, this.pose.yaw + this.drift.yaw);
 
-    this.updateHover();
+    // Hover tests go through every garment's triangles: ten times a second is plenty. Between them the label follows.
+    this.updateHover(now - this.lastHover > 100);
+    if (now - this.lastHover > 100) this.lastHover = now;
+    // Only the slow turntables move, so shadows are redrawn now and then, and at once while things are arriving.
+    this.frame++;
+    if (this.frame % (this.motion ? 8 : 40) === 0) this.renderer.shadowMap.needsUpdate = true;
+    this.keepPace(dt * 1000);
     if (now - this.lastBayCheck > 250) {
       this.lastBayCheck = now;
       const bay = bayInView(this.pose, this.pose.yaw);
@@ -706,6 +977,7 @@ export class StoreScene {
 
   /** The day: runs on its own in auto mode, else glides to the chosen time the short way round the dial. */
   private advanceTime(dt: number) {
+    let settled = false;
     if (this.autoTime) this.dial = (this.dial + dt / DAY_SECONDS) % 1;
     else if (this.dialTarget !== null) {
       let d = this.dialTarget - this.dial;
@@ -714,9 +986,11 @@ export class StoreScene {
       if (Math.abs(d) < 0.0005) {
         this.dial = this.dialTarget;
         this.dialTarget = null;
+        settled = true;
       } else this.dial = (this.dial + d * (1 - Math.exp(-dt * 1.4)) + 1) % 1;
     } else return;
     this.applyMood(moodAt(this.dial));
+    if (settled) this.captureReflections();
     const named = timeAt(this.dial);
     if (named !== this.time) {
       this.time = named;
@@ -728,7 +1002,7 @@ export class StoreScene {
     const tour = this.tour;
     if (!tour) return;
     const stop = tour.stops[tour.index];
-    const arrived = Math.hypot(this.pose.x - stop.x, this.pose.z - stop.z) < 0.2 && Math.abs(this.pose.yaw - this.target.yaw) < 0.06;
+    const arrived = Math.hypot(this.pose.x - this.target.x, this.pose.z - this.target.z) < 0.2 && Math.abs(this.pose.yaw - this.target.yaw) < 0.06;
     if (!arrived) return;
     tour.dwell += dt;
     if (tour.dwell < stop.dwell) return;
@@ -748,6 +1022,7 @@ export class StoreScene {
       const table = g.userData.turntable as THREE.Object3D | undefined;
       if (table) table.rotation.y = Math.sin(t * 0.35 + (g.userData.phase as number)) * 0.42 * this.turn;
     }
+    if (moving) this.scanLine.position.y = 1.06 + Math.sin(t * 0.9) * 0.94;
     if (moving) {
       const pos = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute;
       const a = pos.array as Float32Array;
@@ -778,6 +1053,7 @@ export class StoreScene {
 
   private walk(dt: number) {
     if (!this.keys.size) return;
+    this.closeUpFov = null;
     const has = (...codes: string[]) => codes.some((c) => this.keys.has(c));
     const step = 3.2 * dt;
     const fwd = (has("KeyW", "ArrowUp") ? 1 : 0) - (has("KeyS", "ArrowDown") ? 1 : 0);
@@ -793,16 +1069,32 @@ export class StoreScene {
     this.target.z = p.z;
   }
 
-  private updateHover() {
-    const item = this.drag?.moved ? null : this.pick();
+  /** Draws fewer pixels when frames are slow and more when there is time to spare, so walking stays smooth. */
+  private keepPace(ms: number) {
+    this.pace += (ms - this.pace) * 0.05;
+    if (this.frame % 45 !== 0) return;
+    const next = this.pace > 30 ? Math.max(0.7, this.pixels - 0.1) : this.pace < 18.5 ? Math.min(1, this.pixels + 0.05) : this.pixels;
+    if (next === this.pixels) return;
+    this.pixels = next;
+    this.applyPixels();
+  }
+
+  private applyPixels() {
+    const ratio = Math.min(window.devicePixelRatio || 1, this.composer ? 2 : 1.5) * this.pixels;
+    this.renderer.setPixelRatio(ratio);
+    this.composer?.setPixelRatio(ratio);
+  }
+
+  private updateHover(test: boolean) {
+    const item = this.drag?.moved ? null : test ? this.pick() : this.hovered;
+    if (test) this.renderer.domElement.style.cursor = item || (!this.drag?.moved && this.overMirror()) ? "pointer" : "";
     if (item !== this.hovered) {
       this.hovered = item;
-      this.renderer.domElement.style.cursor = item ? "pointer" : "grab";
       this.events.onHover(item);
     }
     const tag = this.hud.tag;
     if (!item) return;
-    const group = this.pickables.find((g) => g.userData.item === item);
+    const group = this.hoveredObject;
     if (!group) return;
     this.hoverAnchor.copy(group.userData.anchor as THREE.Vector3);
     group.localToWorld(this.hoverAnchor);
@@ -821,7 +1113,7 @@ function clamp(v: number, lo: number, hi: number) {
 /** Whether the ray hit a visible part of an image-textured mesh (transparent margins don't count). */
 function opaqueAt(hit: THREE.Intersection): boolean {
   const mat = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
-  if (!mat?.transparent || !mat.map?.image || !hit.uv) return true;
+  if (!mat?.alphaTest || !mat.map?.image || !hit.uv) return true;
   const img = mat.map.image as HTMLImageElement;
   if (!img.width) return false;
   const ctx = alphaProbe(img);
@@ -847,6 +1139,35 @@ function alphaProbe(img: HTMLImageElement): CanvasRenderingContext2D | null {
   }
   probes.set(img, ctx);
   return ctx;
+}
+
+/** The words that float on the smart mirror's glass. */
+function drawMirrorLabel(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(70, 215, 255, 0.9)";
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = "#E9FCFF";
+  ctx.font = '600 104px "DM Sans", system-ui, sans-serif';
+  ctx.fillText("Smart mirror", w / 2, h * 0.45);
+  ctx.font = '500 58px "DM Sans", system-ui, sans-serif';
+  ctx.fillStyle = "#A8F0FF";
+  ctx.fillText("Tap to see what suits you", w / 2, h * 0.68);
+}
+
+/** A horizontal bar of light, soft above and below. */
+function drawBeam(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "rgba(80, 220, 255, 0)");
+  g.addColorStop(0.5, "rgba(190, 247, 255, 1)");
+  g.addColorStop(1, "rgba(80, 220, 255, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+}
+
+/** A round upholstered seat with a soft top edge. */
+function cushion(r: number, h: number): THREE.LatheGeometry {
+  const pts: [number, number][] = [[0.001, -h / 2], [r * 0.97, -h / 2], [r, -h / 2 + 0.03], [r, h / 2 - 0.09], [r * 0.985, h / 2 - 0.035], [r * 0.93, h / 2 - 0.006], [r * 0.8, h / 2 + 0.008], [0.001, h / 2 + 0.016]];
+  return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 64);
 }
 
 /** A soft round dot, for dust and sparkles. */
@@ -880,35 +1201,6 @@ function mulberry(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** Oak planks with staggered joints and a little grain. */
-function drawWood(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const rnd = mulberry(7);
-  const rows = 8, rowH = h / rows;
-  for (let r = 0; r < rows; r++) {
-    let x = -rnd() * 300;
-    while (x < w) {
-      const len = 260 + rnd() * 260;
-      const tone = 0.85 + rnd() * 0.3;
-      ctx.fillStyle = `rgb(${Math.round(164 * tone)}, ${Math.round(118 * tone)}, ${Math.round(80 * tone)})`;
-      ctx.fillRect(x, r * rowH, len, rowH);
-      ctx.strokeStyle = "rgba(60, 35, 20, 0.12)";
-      for (let g = 0; g < 7; g++) {
-        const y = r * rowH + rnd() * rowH;
-        ctx.lineWidth = 1 + rnd() * 1.5;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.bezierCurveTo(x + len / 3, y + (rnd() - 0.5) * 8, x + (2 * len) / 3, y + (rnd() - 0.5) * 8, x + len, y);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "rgba(40, 22, 12, 0.55)";
-      ctx.fillRect(x, r * rowH, 2, rowH);
-      x += len;
-    }
-    ctx.fillStyle = "rgba(40, 22, 12, 0.5)";
-    ctx.fillRect(0, r * rowH, w, 2);
-  }
 }
 
 /** A round wool rug with a patterned border. */

@@ -9,10 +9,11 @@ import { createPortal } from "react-dom";
 import type { ImageSegmenter, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { apiAssetUrl } from "@/lib/api/client";
 import { formatInr, type Product } from "@/lib/catalog";
-import { apparelPlacement, bayOf, chooseShoulders, footwearPlacement, imageForColour, type Placement, type Pt } from "@/lib/store";
+import { apparelPlacement, bayOf, chooseShoulders, footwearPlacement, imageForColour, type Placement } from "@/lib/store";
 import { Icon } from "./Icon";
-import { cutOut, drawLookShow, samplePatch, type Person } from "./tryon/lookShow";
-import { LM, createPose, createSegmenter, headOf, personMask, point, type Landmark } from "./tryon/vision";
+import { drawLookShow, type Person } from "./tryon/lookShow";
+import { loadImage, readPerson, toCanvas } from "./tryon/person";
+import { LM, createPose, createSegmenter, headOf, point, type Landmark } from "./tryon/vision";
 
 type Phase = "intro" | "loading" | "live" | "show" | "photo" | "error";
 type Frame = { source: CanvasImageSource; width: number; height: number; marks?: Landmark[]; mirror: boolean };
@@ -70,33 +71,6 @@ function smooth(prev: Landmark[] | null, next: Landmark[] | undefined): Landmark
   return next.map((m, i) => ({ x: prev[i].x + (m.x - prev[i].x) * 0.45, y: prev[i].y + (m.y - prev[i].y) * 0.45, visibility: m.visibility }));
 }
 
-function loadImage(src: string, cors = false): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    if (cors) img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("That image couldn't be read."));
-    img.src = src;
-  });
-}
-
-/** A still image as a canvas at most 1280 px on its long side (pose and segmentation both read it). */
-function toCanvas(src: CanvasImageSource, width: number, height: number, mirror = false): HTMLCanvasElement {
-  const scale = Math.min(1, 1280 / Math.max(width, height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(width * scale);
-  c.height = Math.round(height * scale);
-  const ctx = c.getContext("2d")!;
-  if (mirror) {
-    ctx.translate(c.width, 0);
-    ctx.scale(-1, 1);
-  }
-  ctx.drawImage(src, 0, 0, c.width, c.height);
-  return c;
-}
-
-type Look = { person: Person; place: Placement };
-
 export function TryOn({ product, initialColour, onClose }: { product: Product; initialColour?: string; onClose: () => void }) {
   const footwear = bayOf(product) === "Footwear";
   const [phase, setPhase] = useState<Phase>("intro");
@@ -111,7 +85,7 @@ export function TryOn({ product, initialColour, onClose }: { product: Product; i
   const poseRef = useRef<PoseLandmarker | null>(null);
   const segRef = useRef<ImageSegmenter | null | undefined>(undefined);
   const garmentRef = useRef<HTMLImageElement | null>(null);
-  const lookRef = useRef<Look | null>(null);
+  const lookRef = useRef<Person | null>(null);
   const photoRef = useRef<Frame | null>(null);
   const rafRef = useRef(0);
   const hintRef = useRef("");
@@ -130,7 +104,7 @@ export function TryOn({ product, initialColour, onClose }: { product: Product; i
     if (!canvas) return;
     if (lookRef.current) {
       const c = product.colours.find((x) => x.name === colour);
-      drawLookShow(canvas, lookRef.current.person, lookRef.current.place, garmentRef.current,
+      drawLookShow(canvas, lookRef.current, garmentRef.current,
         { brand: product.brand, name: product.name, colour: c?.name, price: formatInr(product.price) });
       stageRef.current?.classList.remove("lookshow--flash");
       void stageRef.current?.offsetWidth; // restart the light sweep
@@ -257,15 +231,7 @@ export function TryOn({ product, initialColour, onClose }: { product: Product; i
     }
 
     if (segRef.current === undefined) segRef.current = await createSegmenter().catch(() => null);
-    const nose = point(marks, LM.NOSE, W, H);
-    const mask = segRef.current ? personMask(segRef.current, still, nose) : null;
-    const { canvas: cutout, top } = cutOut(still, W, H, mask);
-    // Skin tone from both cheeks: below each eye, towards the mouth corner.
-    const e = head.earSpan;
-    const cheeks = [point(marks, LM.L_EYE, W, H), point(marks, LM.R_EYE, W, H)].filter((p): p is Pt => !!p)
-      .map((p) => samplePatch(still, W, H, p.x + (head.cx - p.x) * 0.15, p.y + 0.42 * e, Math.max(2, e * 0.06)));
-    const skin = cheeks[0] ?? "rgb(198, 150, 120)";
-    lookRef.current = { person: { cutout, width: W, height: H, head, top: top || Math.max(0, head.eyeY - 1.2 * e), skin }, place: at };
+    lookRef.current = readPerson(still, marks, head, segRef.current).person;
     photoRef.current = null;
     setPhase("show");
     requestAnimationFrame(redraw);

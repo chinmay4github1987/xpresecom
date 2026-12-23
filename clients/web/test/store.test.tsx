@@ -5,7 +5,7 @@ import type { Product } from "@/lib/catalog";
 import type { Pt } from "@/lib/store";
 import {
   APPAREL_FRAME, BAY_LAYOUT, chooseShoulders, headFrom, lookShowLayout, shouldersFromHead, BAYS, WALKABLE, apparelPlacement, bayInView, bayOf, clampToWalkable, dressFigure,
-  facing, FIGURES, footwearPlacement, groupByBay, imageForColour, SHOULDER_RATIO, slotPositions, viewpoint,
+  closeUp, facing, FIGURES, footwearPlacement, groupByBay, imageForColour, SHOULDER_RATIO, slotPositions, viewpoint,
 } from "@/lib/store";
 import { Collections } from "@/components/store/Collections";
 import { StoreExperience } from "@/components/store/StoreExperience";
@@ -167,5 +167,20 @@ describe("camera try-on", () => {
   it("asks for the feet when trying on shoes", () => {
     render(<TryOn product={product("Men", "Shoes")} onClose={() => {}} />);
     expect(screen.getByRole("dialog")).toHaveTextContent("Point your camera at your feet");
+  });
+});
+
+describe("close-up of a product", () => {
+  it("stands on walkable floor, fits the display, and turns to leave room for the panel", () => {
+    for (const bay of BAYS) {
+      const at = slotPositions(bay, 4)[0];
+      const frame = { low: 0, high: 1.8 };
+      const centred = closeUp(bay, at, frame, 2, 0), aside = closeUp(bay, at, frame, 2, 0.2);
+      expect(clampToWalkable(centred)).toEqual({ x: centred.x, z: centred.z });
+      const dist = Math.hypot(at.x - centred.x, at.z - centred.z);
+      expect(2 * dist * Math.tan((centred.fov * Math.PI) / 360)).toBeGreaterThan(1.8);
+      expect(centred.pitch).toBeLessThan(0);
+      expect(aside.yaw).toBeLessThan(centred.yaw); // looking right puts the product on the left
+    }
   });
 });

@@ -14,15 +14,17 @@ export type Mood = {
   spot: string; spotIntensity: number; pendant: number; glow: string;
 };
 
+// Shop lights stay close to white at every hour, so products keep their own colours; the time of day shows in
+// the windows, the sun and how bright the room is.
 export const MOODS: Record<TimeOfDay, Mood> = {
-  morning: { sky: "#BFD9F2", horizon: "#F6E3C8", sun: "#FFE7C4", sunIntensity: 1.1, hemiSky: "#F4F7FF", hemiGround: "#5A4636", hemi: 0.7,
-    env: 0.4, exposure: 1.08, background: "#2A221D", spot: "#FFF0DA", spotIntensity: 42, pendant: 3, glow: "#FFF3DE" },
-  noon: { sky: "#8EC1F0", horizon: "#E4F0FA", sun: "#FFFFFF", sunIntensity: 1.6, hemiSky: "#FFFFFF", hemiGround: "#6A5240", hemi: 0.85,
-    env: 0.5, exposure: 1.12, background: "#2E2621", spot: "#FFF6EA", spotIntensity: 38, pendant: 2.5, glow: "#FFF8EC" },
-  golden: { sky: "#F2A65E", horizon: "#FFD7A0", sun: "#FFB56B", sunIntensity: 1.3, hemiSky: "#FFE2BE", hemiGround: "#4A3528", hemi: 0.55,
-    env: 0.32, exposure: 1.05, background: "#1C1512", spot: "#FFE2BD", spotIntensity: 52, pendant: 4.5, glow: "#FFE9C7" },
-  night: { sky: "#101A33", horizon: "#2A2F52", sun: "#8DA2FF", sunIntensity: 0.15, hemiSky: "#BFC8FF", hemiGround: "#2A1E18", hemi: 0.22,
-    env: 0.16, exposure: 0.98, background: "#0E0B0A", spot: "#FFD8A6", spotIntensity: 66, pendant: 7, glow: "#FFD9A8" },
+  morning: { sky: "#BFD9F2", horizon: "#F1ECE4", sun: "#FFF6EA", sunIntensity: 1.2, hemiSky: "#F4F7FF", hemiGround: "#8F8A85", hemi: 0.95,
+    env: 0.5, exposure: 1.25, background: "#262423", spot: "#FFFCF7", spotIntensity: 34, pendant: 1, glow: "#FFF9F0" },
+  noon: { sky: "#A9CFF2", horizon: "#EEF5FB", sun: "#FFFFFF", sunIntensity: 1.4, hemiSky: "#FFFFFF", hemiGround: "#96918B", hemi: 1.05,
+    env: 0.55, exposure: 1.25, background: "#292827", spot: "#FFFFFF", spotIntensity: 32, pendant: 0.8, glow: "#FFFCF7" },
+  golden: { sky: "#EDB888", horizon: "#FBE0BE", sun: "#FFDDB8", sunIntensity: 1.2, hemiSky: "#FFF6EC", hemiGround: "#7F766E", hemi: 0.8,
+    env: 0.5, exposure: 1.25, background: "#221E1B", spot: "#FFF6EA", spotIntensity: 38, pendant: 2, glow: "#FFF1DE" },
+  night: { sky: "#101A33", horizon: "#2A2F52", sun: "#8DA2FF", sunIntensity: 0.15, hemiSky: "#E9EAFA", hemiGround: "#524A45", hemi: 0.42,
+    env: 0.45, exposure: 1.25, background: "#111010", spot: "#FFF1E0", spotIntensity: 48, pendant: 4, glow: "#FFEBD0" },
 };
 
 /** Where each time sits on the day dial (0..1, wrapping). */

@@ -12,6 +12,7 @@ import { discountPercent, formatInr, type Product } from "@/lib/catalog";
 import { BAY_COPY, BAYS, bayOf, groupByBay, imageForColour, type Bay } from "@/lib/store";
 import { TIME_LABEL, TIMES, type TimeOfDay } from "@/lib/storeMood";
 import { Icon } from "../Icon";
+import { SmartMirror } from "../mirror/SmartMirror";
 import { TryOn } from "../TryOn";
 import type { ArKind } from "./arView";
 import type { Quality, StoreItem, StoreScene } from "./StoreScene";
@@ -36,7 +37,8 @@ function webglAvailable(): boolean {
 }
 
 export function StoreExperience({ products }: { products: Product[] }) {
-  const byBay = useMemo(() => groupByBay(products), [products]);
+  // Mannequins, like try-on, need a photo of the garment alone.
+  const byBay = useMemo(() => groupByBay(products.filter((p) => p.tryOnReady)), [products]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const tagRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StoreScene | null>(null);
@@ -45,7 +47,8 @@ export function StoreExperience({ products }: { products: Product[] }) {
   const [hovered, setHovered] = useState<Product | null>(null);
   const [selected, setSelected] = useState<Product | null>(null);
   const [tryOn, setTryOn] = useState<{ product: Product; colour?: string } | null>(null);
-  const [time, setTime] = useState<TimeOfDay>("golden");
+  const [mirror, setMirror] = useState(false);
+  const [time, setTime] = useState<TimeOfDay>("noon");
   const [autoTime, setAutoTime] = useState(false);
   const [motion, setMotion] = useState(true);
   const [sound, setSound] = useState(false);
@@ -80,6 +83,7 @@ export function StoreExperience({ products }: { products: Product[] }) {
           setBay(b);
           if (b) buzz(6);
         },
+        onMirror: () => setMirror(true),
         onReady: () => setStatus("ready"),
         onTime: setTime,
         onTour: setTouring,
@@ -97,6 +101,9 @@ export function StoreExperience({ products }: { products: Product[] }) {
       sceneRef.current = null;
     };
   }, [byBay]);
+
+  // Step up to the product being looked at, and back when its panel closes.
+  useEffect(() => { sceneRef.current?.focusOn(selected?.id ?? null); }, [selected]);
 
   function go(to: Bay | "entrance") {
     setSelected(null);
@@ -141,6 +148,7 @@ export function StoreExperience({ products }: { products: Product[] }) {
                 {b} <span className="store3d__count">{byBay[b].length}</span>
               </button>
             ))}
+            <button type="button" className="store3d__tab store3d__tab--mirror" onClick={() => setMirror(true)}><Icon name="sparkles" size={14} /> Smart mirror</button>
           </nav>
         </div>
 
@@ -174,7 +182,7 @@ export function StoreExperience({ products }: { products: Product[] }) {
             <button type="button" className="store3d__chip" aria-pressed={touring} onClick={toggleTour}>{touring ? "Stop tour" : "Guided tour"}</button>
             <button type="button" className="store3d__chip" aria-pressed={quality === "high"}
               onClick={() => { const q = quality === "high" ? "standard" : "high"; setQuality(q); sceneRef.current?.setQuality(q); }}
-              title="Bloom, sharper shadows and edges">HD</button>
+              title="Sharper pixels, shadows and edges">HD</button>
             {autoTime ? <span className="store3d__now" aria-live="polite">{TIME_LABEL[time]}</span> : null}
           </div>
         ) : null}
@@ -208,6 +216,7 @@ export function StoreExperience({ products }: { products: Product[] }) {
 
         {selected ? <QuickView product={selected} ar={ar} onClose={() => setSelected(null)} onTryOn={(colour) => setTryOn({ product: selected, colour })} /> : null}
       </div>
+      {mirror ? <SmartMirror products={products} onClose={() => setMirror(false)} /> : null}
       {tryOn ? <TryOn product={tryOn.product} initialColour={tryOn.colour} onClose={() => setTryOn(null)} /> : null}
     </section>
   );

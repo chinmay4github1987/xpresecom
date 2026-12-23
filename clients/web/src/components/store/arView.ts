@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { USDZExporter } from "three/examples/jsm/exporters/USDZExporter.js";
 import type { Bay } from "@/lib/store";
-import { buildDisplay, loadPhoto } from "./displays";
+import { buildDisplay, loadPhoto, putOnDisplay } from "./displays";
 
 export type ArKind = "webxr" | "quicklook" | null;
 
@@ -129,8 +129,8 @@ export async function startWebXr(item: ArItem, overlay: HTMLElement, onEnd: () =
 }
 
 async function displayFor(item: ArItem): Promise<THREE.Group> {
-  const map = item.imageUrl ? await loadPhoto(new THREE.TextureLoader(), item.imageUrl) : undefined;
-  const group = buildDisplay(item.bay, map);
+  const group = buildDisplay(item.bay);
+  if (item.imageUrl) putOnDisplay(group, item.bay, await loadPhoto(new THREE.TextureLoader(), item.imageUrl));
   group.name = item.label;
   return group;
 }

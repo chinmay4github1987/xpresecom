@@ -1,7 +1,9 @@
 // The Look Show: a close-up photo turned into a full-length look on a lit stage. The shopper's head is cut
 // out of the photo's background, a neck in their skin tone joins it to the garment, and the garment hangs
 // full length below with its shadow on the floor. Plain canvas drawing; the geometry is in lib/store.
-import { lookShowLayout, type Head, type Placement } from "@/lib/store";
+import { bodyAround, PROPORTION, type Body, type Limb } from "@/lib/figure2d";
+import { maskFrom, type Mask } from "@/lib/inflate";
+import { APPAREL_FRAME, lookShowLayout, type Head } from "@/lib/store";
 
 export const STAGE = { width: 720, height: 1080 };
 const RENDER_SCALE = 2;
@@ -170,8 +172,131 @@ function caption(ctx: CanvasRenderingContext2D, W: number, H: number, c: Caption
   ctx.restore();
 }
 
-/** Draws the full-length look. `garment` is placed in photo pixels (from the shoulders). */
-export function drawLookShow(canvas: HTMLCanvasElement, person: Person, place: Placement, garment: HTMLImageElement | null, info: Caption) {
+/** The smart mirror's glass: a dim, cool reflection of the shop, its lights out of focus, and a polished floor. */
+function mirrorGlass(ctx: CanvasRenderingContext2D, W: number, H: number, floorY: number) {
+  const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+  wall.addColorStop(0, "#26313A");
+  wall.addColorStop(0.6, "#4A565E");
+  wall.addColorStop(1, "#3A444B");
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  for (const [x, y, r, c] of [[0.12, 0.09, 60, "255, 236, 205"], [0.33, 0.06, 38, "255, 240, 215"], [0.7, 0.07, 44, "255, 238, 210"], [0.9, 0.12, 66, "255, 232, 196"], [0.06, 0.45, 120, "150, 190, 215"], [0.95, 0.5, 130, "150, 190, 215"], [0.5, 0.4, 330, "120, 160, 180"]] as const) {
+    const g = ctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, r);
+    g.addColorStop(0, `rgba(${c}, 0.34)`);
+    g.addColorStop(0.55, `rgba(${c}, 0.16)`);
+    g.addColorStop(1, `rgba(${c}, 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+  const floor = ctx.createLinearGradient(0, floorY - 10, 0, H);
+  floor.addColorStop(0, "#5B5148");
+  floor.addColorStop(1, "#1C1917");
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, floorY - 10, W, H - floorY + 10);
+}
+
+/** The garment photo's outline on a coarse grid; null when it isn't a cut-out. */
+export function garmentMask(img: HTMLImageElement): Mask | null {
+  const c = document.createElement("canvas");
+  c.width = 160;
+  c.height = 200;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return maskFrom(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+}
+
+/** Fills the current path with skin, rounded by darker edges. */
+function skinFill(ctx: CanvasRenderingContext2D, skin: string, edge: number) {
+  ctx.save();
+  ctx.fillStyle = skin;
+  ctx.fill();
+  ctx.clip();
+  ctx.strokeStyle = "rgba(70, 28, 12, 0.1)";
+  for (const k of [1, 0.66, 0.33]) {
+    ctx.lineWidth = edge * k;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** One limb: a smooth taper through its points. */
+function limbPath(ctx: CanvasRenderingContext2D, { points: [a, b, c], widths: [wa, wb, wc] }: Limb) {
+  const n = 18, left: [number, number][] = [], right: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    // The parabola through all three points, and through their widths.
+    const ka = 2 * (t - 0.5) * (t - 1), kb = -4 * t * (t - 1), kc = 2 * t * (t - 0.5);
+    const at = (k: number) => a[k] * ka + b[k] * kb + c[k] * kc;
+    const da = 4 * t - 3, db = 4 - 8 * t, dc = 4 * t - 1;
+    const dx = a[0] * da + b[0] * db + c[0] * dc, dy = a[1] * da + b[1] * db + c[1] * dc, len = Math.hypot(dx, dy) || 1;
+    const w = wa * ka + wb * kb + wc * kc, x = at(0), y = at(1);
+    left.push([x + (dy / len) * w, y - (dx / len) * w]);
+    right.push([x - (dy / len) * w, y + (dx / len) * w]);
+  }
+  ctx.beginPath();
+  for (const [i, p] of [...left, ...right.reverse()].entries()) {
+    if (i === 0) ctx.moveTo(...p);
+    else ctx.lineTo(...p);
+  }
+  ctx.closePath();
+}
+
+/** Arms, hands, legs and feet in the shopper's skin tone; the garment goes on top. */
+function drawBody(ctx: CanvasRenderingContext2D, body: Body, skin: string, e: number, cx: number, shoulderY: number) {
+  for (const leg of body.legs) {
+    limbPath(ctx, leg);
+    skinFill(ctx, skin, 0.16 * e);
+  }
+  body.feet.forEach(([x, y], i) => {
+    const side = i === 0 ? -1 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.13 * e, y - 0.08 * e);
+    ctx.bezierCurveTo(x - 0.2 * e, y + 0.2 * e, x - 0.2 * e, y + 0.42 * e, x + side * 0.03 * e, y + 0.42 * e);
+    ctx.bezierCurveTo(x + 0.22 * e, y + 0.42 * e, x + 0.2 * e, y + 0.2 * e, x + 0.13 * e, y - 0.08 * e);
+    ctx.closePath();
+    skinFill(ctx, skin, 0.12 * e);
+  });
+  for (const limb of [...body.arms, ...body.hands]) {
+    limbPath(ctx, limb);
+    skinFill(ctx, skin, 0.13 * e);
+  }
+  if (body.bare) { // the slope from the neck, over the shoulder's round, to the armpit
+    ctx.beginPath();
+    ctx.moveTo(cx - 0.4 * e, shoulderY - 0.42 * e);
+    for (const s of [-1, 1]) {
+      const p = (x: number, y: number): [number, number] => [cx + s * x * e, shoulderY + y * e];
+      if (s < 0) {
+        ctx.bezierCurveTo(...p(0.5, -0.12), ...p(0.8, -0.08), ...p(1.0, -0.02));
+        ctx.bezierCurveTo(...p(1.2, 0.04), ...p(1.27, 0.25), ...p(1.29, 0.6));
+        ctx.lineTo(...p(0.86, 1.15));
+      } else {
+        ctx.lineTo(...p(0.86, 1.15));
+        ctx.lineTo(...p(1.29, 0.6));
+        ctx.bezierCurveTo(...p(1.27, 0.25), ...p(1.2, 0.04), ...p(1.0, -0.02));
+        ctx.bezierCurveTo(...p(0.8, -0.08), ...p(0.5, -0.12), ...p(0.4, -0.42));
+      }
+    }
+    ctx.closePath();
+    ctx.fillStyle = skin;
+    ctx.fill();
+  }
+  // Fingers: fine lines down the lower half of each hand.
+  ctx.strokeStyle = "rgba(70, 28, 12, 0.28)";
+  ctx.lineWidth = 0.016 * e;
+  for (const { points: [, mid, tip] } of body.hands) for (const k of [-0.5, 0, 0.5]) {
+    ctx.beginPath();
+    ctx.moveTo(mid[0] + k * 0.13 * e, mid[1] + 0.08 * e);
+    ctx.lineTo(tip[0] + k * 0.07 * e, tip[1] - (0.08 + Math.abs(k) * 0.12) * e);
+    ctx.stroke();
+  }
+}
+
+/** Draws the full-length look, on the lit stage, or (without a caption) in the smart mirror. The head sets the scale: the garment, and
+ * the body in it, are sized and centred from it. */
+export function drawLookShow(canvas: HTMLCanvasElement, person: Person, garment: HTMLImageElement | null, info: Caption | null) {
   const { width: W, height: H } = STAGE;
   // Drawn at 2× and shown at 1×, so text, edges and the face stay crisp (also on high-density screens).
   canvas.width = W * RENDER_SCALE;
@@ -180,14 +305,18 @@ export function drawLookShow(canvas: HTMLCanvasElement, person: Person, place: P
   ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  // Upright, and a touch narrower than the live overlay: on a full figure the live ease makes the head look small.
-  const k = 0.86;
-  const flat = { ...place, angle: 0, w: place.w * k, h: place.h * k, anchorY: place.anchorY * k };
-  // The collar sits just under the chin: never leave more neck showing than a real one.
-  const neckBase = person.head.chinY + 0.5 * person.head.earSpan;
-  if (flat.cy > neckBase) flat.cy = neckBase;
-  const L = lookShowLayout(person.top, flat, STAGE);
-  backdrop(ctx, W, H, L.floorY);
+  const { head } = person;
+  const e = head.earSpan;
+  // The collar sits just under the chin and the shoulders are a set number of head-widths across, whatever the pose
+  // in the photo: detected shoulders swing with a turned body or a cropped picture, the head doesn't.
+  const w = (PROPORTION.shoulderSeam * e) / APPAREL_FRAME.shoulderSpan, h = w * APPAREL_FRAME.aspect;
+  const shoulderY = head.chinY + PROPORTION.neck * e;
+  const flat = { cx: head.cx, cy: shoulderY, w, h, angle: 0, anchorY: APPAREL_FRAME.shoulderY * h };
+  const mask = garment ? garmentMask(garment) : null;
+  const body = mask ? bodyAround(mask, { cx: flat.cx, top: shoulderY - flat.anchorY, w, h }, shoulderY, e) : null;
+  const L = lookShowLayout(person.top, flat, STAGE, body?.floorY, info ? 0.8 : 0.7);
+  if (info) backdrop(ctx, W, H, L.floorY);
+  else mirrorGlass(ctx, W, H, L.floorY);
 
   // Floor shadow under the hem.
   const sh = ctx.createRadialGradient(W / 2, L.floorY, 4, W / 2, L.floorY, flat.w * L.scale * 0.32);
@@ -203,19 +332,20 @@ export function drawLookShow(canvas: HTMLCanvasElement, person: Person, place: P
   ctx.save();
   ctx.translate(L.x, L.y);
   ctx.scale(L.scale, L.scale);
-  const { head } = person;
-  const shoulderY = flat.cy;
+  if (body) drawBody(ctx, body, person.skin, e, head.cx, shoulderY);
 
   // Neck and upper chest in the shopper's skin tone, so open necklines show skin, not backdrop.
-  const e = head.earSpan;
   ctx.fillStyle = person.skin;
   ctx.beginPath();
   ctx.moveTo(head.cx - 0.25 * e, head.chinY - 0.3 * e);
   ctx.lineTo(head.cx + 0.25 * e, head.chinY - 0.3 * e);
   ctx.lineTo(head.cx + 0.27 * e, shoulderY - 0.12 * e);
-  ctx.quadraticCurveTo(head.cx + 0.55 * e, shoulderY - 0.04 * e, head.cx + 0.6 * e, shoulderY + 0.5 * e);
-  ctx.lineTo(head.cx - 0.6 * e, shoulderY + 0.5 * e);
-  ctx.quadraticCurveTo(head.cx - 0.55 * e, shoulderY - 0.04 * e, head.cx - 0.27 * e, shoulderY - 0.12 * e);
+  // Sloping shoulders, then in along the ribs: strappy and low necklines sit on a chest, and the garment hides the rest.
+  ctx.bezierCurveTo(head.cx + 0.4 * e, shoulderY + 0.06 * e, head.cx + 0.92 * e, shoulderY + 0.02 * e, head.cx + 0.95 * e, shoulderY + 0.4 * e);
+  ctx.quadraticCurveTo(head.cx + 0.85 * e, shoulderY + 0.8 * e, head.cx + 0.6 * e, shoulderY + 1.3 * e);
+  ctx.lineTo(head.cx - 0.6 * e, shoulderY + 1.3 * e);
+  ctx.quadraticCurveTo(head.cx - 0.85 * e, shoulderY + 0.8 * e, head.cx - 0.95 * e, shoulderY + 0.4 * e);
+  ctx.bezierCurveTo(head.cx - 0.92 * e, shoulderY + 0.02 * e, head.cx - 0.4 * e, shoulderY + 0.06 * e, head.cx - 0.27 * e, shoulderY - 0.12 * e);
   ctx.closePath();
   ctx.fill();
   // Shade under the jaw.
@@ -250,7 +380,13 @@ export function drawLookShow(canvas: HTMLCanvasElement, person: Person, place: P
   lc.lineTo(0, jawY);
   lc.closePath();
   lc.fill();
-  ctx.drawImage(layer, 0, 0);
+  // Held upright: a tilted head on a straight body looks stuck on.
+  const tilt = Math.max(-0.35, Math.min(0.35, head.tilt));
+  ctx.save();
+  ctx.translate(head.cx, head.chinY);
+  ctx.rotate(-tilt);
+  ctx.drawImage(layer, -head.cx, -head.chinY);
+  ctx.restore();
 
   if (garment) {
     ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
@@ -260,6 +396,8 @@ export function drawLookShow(canvas: HTMLCanvasElement, person: Person, place: P
   }
   ctx.restore();
 
-  spotlight(ctx, W, H);
-  caption(ctx, W, H, info);
+  if (info) {
+    spotlight(ctx, W, H);
+    caption(ctx, W, H, info);
+  }
 }
